@@ -10,7 +10,7 @@ const DepartmentOverview = ({ students, ministries, roles, getStudentProgress, s
 
     const cabinetRoleNames = Object.fromEntries(CABINET_POSITIONS.map(p => [p.key, p.label]));
 
-    // 국무회의 기본 임명(최초 1회): 아직 아무도 임명되지 않았을 때만 적용
+    // 국무회의 기본 임명(최초 1회): 현재 국무회의에 소속된 학생 중에서만 기본 임명하며, 학생의 현재 부서(ministryId)는 절대 변경하지 않음
     useEffect(() => {
         if (seededRef.current || !ministries.length || !users.length) return;
         const cabinet = ministries.find(isCabinet);
@@ -21,7 +21,7 @@ const DepartmentOverview = ({ students, ministries, roles, getStudentProgress, s
         const patch = {};
         CABINET_POSITIONS.forEach(p => {
             const name = DEFAULT_CABINET_LEADERS[p.key];
-            const u = users.find(x => x.type === 'student' && x.name === name);
+            const u = users.find(x => x.type === 'student' && x.name === name && x.ministryId === cabinet.id);
             if (u) patch[p.key] = u.id;
         });
         if (Object.keys(patch).length) {

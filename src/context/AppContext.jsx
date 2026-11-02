@@ -496,8 +496,7 @@ export const AppProvider = ({ children }) => {
 
   // 부서 직책 임명 (장관 / 국무회의 대통령·국회의장·대법원장)
   // patch: { [positionKey]: userId | null }  → ministries/{id}.leaders 에 저장 (null이면 해임)
-  // positionRoleNames: { [positionKey]: '대통령' ... } 가 주어지면(국무회의),
-  //   같은 이름의 역할(업무)을 해당 직책자에게만 부여하고 나머지 소속 학생에게서는 회수
+  // 학생의 현재 소속 부서(ministryId)는 절대 변경하지 않고 온라인 DB 상태를 그대로 유지합니다.
   const appointLeaders = async (ministryId, patch, positionRoleNames = null) => {
     const ministry = ministries.find(m => m.id === ministryId);
     const newLeaders = { ...(ministry?.leaders || {}), ...patch };
@@ -515,16 +514,14 @@ export const AppProvider = ({ children }) => {
       const positionRoleIds = Object.values(roleIdByPos);
       const hasAnyLeader = Object.keys(roleIdByPos).some(pos => newLeaders[pos]);
       if (positionRoleIds.length && hasAnyLeader) {
-        const targetIds = new Set(Object.values(newLeaders).filter(Boolean));
-        users.filter(u => u.ministryId === ministryId || targetIds.has(u.id)).forEach(u => {
+        users.filter(u => u.ministryId === ministryId).forEach(u => {
           const current = u.roleIds || [];
           const kept = current.filter(id => !positionRoleIds.includes(id));
           const mine = Object.entries(roleIdByPos).filter(([pos]) => newLeaders[pos] === u.id).map(([, id]) => id);
           const next = [...kept, ...mine];
-          const updates = {};
-          if (targetIds.has(u.id) && u.ministryId !== ministryId) updates.ministryId = ministryId;
-          if (next.length !== current.length || next.some(id => !current.includes(id))) updates.roleIds = next;
-          if (Object.keys(updates).length) batch.update(doc(db, 'users', u.id), updates);
+          if (next.length !== current.length || next.some(id => !current.includes(id))) {
+            batch.update(doc(db, 'users', u.id), { roleIds: next });
+          }
         });
       }
     }
