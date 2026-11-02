@@ -6,6 +6,7 @@ import { getLocalDateString } from '../utils/dateUtils';
 import TimetableEditor from './TimetableEditor';
 import JudicialSystem from './features/JudicialSystem';
 import UserManual from './features/UserManual';
+import { getPositions, getLeaderId } from '../utils/leaders';
 
 const StudentDashboard = () => {
   const { currentUser, tasks, roles, ministries, users, toggleTask, logout, currentTimetable, fetchTimetable, saveTimetable, addTeacherMessage, updatePassword } = useAppContext();
@@ -292,9 +293,12 @@ const StudentDashboard = () => {
                       <div className="flex-1 mt-1">
                         {deptStudents.length > 0 ? (
                           <div className="flex flex-wrap gap-1.5">
-                             {deptStudents.map(student => (
+                             {[...deptStudents].sort((a, b) => (getPositions(ministry).some(p => getLeaderId(ministry, p.key, users) === b.id) ? 1 : 0) - (getPositions(ministry).some(p => getLeaderId(ministry, p.key, users) === a.id) ? 1 : 0)).map(student => (
                                 <div key={student.id} className="flex items-center gap-1.5 bg-gray-50 border border-gray-200 px-2 py-1 rounded text-xs text-gray-700 font-bold shadow-sm whitespace-nowrap">
-                                   {student.name}
+                                   {(() => {
+                                     const t = getPositions(ministry).find(p => getLeaderId(ministry, p.key, users) === student.id);
+                                     return t ? (<><span>{t.icon}</span><span className="text-amber-700">{t.label}</span>{student.name}</>) : student.name;
+                                   })()}
                                 </div>
                              ))}
                           </div>

@@ -16,6 +16,8 @@ import ClassBudgetAdmin from './features/ClassBudgetAdmin';
 import StateCouncil from './features/StateCouncil';
 import AdminManual from './features/AdminManual';
 import BoardGameManager from './features/BoardGameManager';
+import DepartmentOverview from './features/DepartmentOverview';
+import { getUserTitles } from '../utils/leaders';
 
 const AdminDashboard = () => {
   const { users, roles, tasks, ministries, assignStudentRoles, updatePassword, addUser, deleteUser, logout, teacherMessages, deleteTeacherMessage, currentUser, scoreTransactions, scoreShop, addScoreShopItem, updateScoreShopItem, deleteScoreShopItem, getUserScoreSummary, impersonateUser, studentNotices, addStudentNotice, deleteStudentNotice } = useAppContext();
@@ -86,6 +88,14 @@ const AdminDashboard = () => {
   const toggleExpand = (userId) => {
       if (expandedStudentId === userId) setExpandedStudentId(null);
       else setExpandedStudentId(userId);
+  }
+
+  // 오른쪽 부서 현황에서 학생 이름을 누르면 왼쪽 목록에서 해당 학생을 펼치고 스크롤
+  const focusStudent = (userId) => {
+      setExpandedStudentId(userId);
+      setTimeout(() => {
+          document.getElementById(`student-row-${userId}`)?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      }, 50);
   }
 
   return (
@@ -244,7 +254,7 @@ const AdminDashboard = () => {
                         const isExpanded = expandedStudentId === student.id;
                         
                         return (
-                        <div key={student.id} className={`bg-gray-50 rounded-lg border transition-all ${isExpanded ? 'border-blue-300 shadow-md bg-white' : 'border-gray-100 hover:border-blue-200'}`}>
+                        <div key={student.id} id={`student-row-${student.id}`} className={`bg-gray-50 rounded-lg border transition-all scroll-mt-2 ${isExpanded ? 'border-blue-300 shadow-md bg-white' : 'border-gray-100 hover:border-blue-200'}`}>
                             {/* Main Row */}
                             <div className="p-4 flex items-center justify-between cursor-pointer" onClick={() => toggleExpand(student.id)}>
                                 <div className="flex items-center gap-3">
@@ -262,6 +272,11 @@ const AdminDashboard = () => {
                                                     </span>
                                                 ) : null;
                                             })()}
+                                            {getUserTitles(student.id, ministries, users).map(t => (
+                                                <span key={`${t.ministry.id}-${t.key}`} className="text-[10px] font-bold px-1.5 py-0.5 rounded-full border bg-amber-50 text-amber-700 border-amber-300">
+                                                    {t.icon} {t.label}
+                                                </span>
+                                            ))}
                                             <div className="text-xs font-bold text-gray-400 bg-gray-200 px-1.5 py-0.5 rounded">
                                                 {progress.done}/{progress.total}
                                             </div>
@@ -408,6 +423,16 @@ const AdminDashboard = () => {
                         )})}
                     </div>
                     </div>
+
+                    {/* Department Overview Panel */}
+                    <DepartmentOverview
+                        students={students}
+                        ministries={ministries}
+                        roles={roles}
+                        getStudentProgress={getStudentProgress}
+                        selectedId={expandedStudentId}
+                        onSelect={focusStudent}
+                    />
 
                 </div>
             )}

@@ -494,6 +494,42 @@ export const AppProvider = ({ children }) => {
     await deleteDoc(doc(db, 'ministries', id));
   };
 
+  // 부서 직책 임명 (장관 / 국무회의 대통령·국회의장·대법원장)
+  // patch: { [positionKey]: userId | null }  → ministries/{id}.leaders 에 저장 (null이면 해임)
+  // positionRoleNames: { [positionKey]: '대통령' ... } 가 주어지면(국무회의),
+  //   같은 이름의 역할(업무)을 해당 직책자에게만 부여하고 나머지 소속 학생에게서는 회수
+  const appointLeaders = async (ministryId, patch, positionRoleNames = null) => {
+    const ministry = ministries.find(m => m.id === ministryId);
+    const newLeaders = { ...(ministry?.leaders || {}), ...patch };
+    const batch = writeBatch(db);
+    const leaderUpdates = {};
+    Object.entries(patch).forEach(([k, v]) => { leaderUpdates[`leaders.${k}`] = v || null; });
+    batch.update(doc(db, 'ministries', ministryId), leaderUpdates);
+
+    if (positionRoleNames) {
+      const roleIdByPos = {};
+      Object.entries(positionRoleNames).forEach(([pos, name]) => {
+        const r = roles.find(x => x.ministryId === ministryId && x.name === name);
+        if (r) roleIdByPos[pos] = r.id;
+      });
+      const positionRoleIds = Object.values(roleIdByPos);
+      const hasAnyLeader = Object.keys(roleIdByPos).some(pos => newLeaders[pos]);
+      if (positionRoleIds.length && hasAnyLeader) {
+        const targetIds = new Set(Object.values(newLeaders).filter(Boolean));
+        users.filter(u => u.ministryId === ministryId || targetIds.has(u.id)).forEach(u => {
+          const current = u.roleIds || [];
+          const kept = current.filter(id => !positionRoleIds.includes(id));
+          const mine = Object.entries(roleIdByPos).filter(([pos]) => newLeaders[pos] === u.id).map(([, id]) => id);
+          const next = [...kept, ...mine];
+          const updates = {};
+          if (targetIds.has(u.id) && u.ministryId !== ministryId) updates.ministryId = ministryId;
+          if (next.length !== current.length || next.some(id => !current.includes(id))) updates.roleIds = next;
+          if (Object.keys(updates).length) batch.update(doc(db, 'users', u.id), updates);
+        });
+      }
+    }
+    await batch.commit();
+  };
   const addRole = async (data) => {
     await addDoc(collection(db, 'roles'), data);
   };
@@ -993,7 +1029,7 @@ export const AppProvider = ({ children }) => {
       loading,
       login, logout, impersonateUser, stopImpersonating,
       toggleTask, verifyTask, assignStudentRoles, updatePassword,
-      addMinistry, updateMinistry, deleteMinistry,
+      addMinistry, updateMinistry, deleteMinistry, appointLeaders,
       addRole, updateRole, deleteRole,
       adminAddTask, updateTask, deleteTask,
       addUser, deleteUser,
