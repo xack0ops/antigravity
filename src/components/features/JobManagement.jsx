@@ -921,7 +921,7 @@ const JobManagement = () => {
                                             </td>
                                             <td className="p-4 text-xs text-gray-500 max-w-[200px] align-middle break-keep">
                                                 {app?.reason ? (
-                                                    <div className="rounded bg-gray-50 p-1.5 border border-gray-100 line-clamp-3 overflow-hidden" title={app.reason}>{app.reason}</div>
+                                                    <div className="rounded bg-gray-50 p-1.5 border border-gray-100 max-h-20 overflow-y-auto whitespace-pre-wrap break-words custom-scrollbar" title={app.reason}>{app.reason}</div>
                                                 ) : <span className="text-gray-300">-</span>}
                                             </td>
                                             <td className="p-4">

@@ -8,9 +8,10 @@ import JudicialSystem from './features/JudicialSystem';
 import UserManual from './features/UserManual';
 
 const StudentDashboard = () => {
-  const { currentUser, tasks, roles, ministries, toggleTask, logout, currentTimetable, fetchTimetable, saveTimetable, addTeacherMessage, updatePassword } = useAppContext();
+  const { currentUser, tasks, roles, ministries, users, toggleTask, logout, currentTimetable, fetchTimetable, saveTimetable, addTeacherMessage, updatePassword } = useAppContext();
   const [showPopup, setShowPopup] = useState(false);
   const [showJudicial, setShowJudicial] = useState(false);
+  const [showRosterModal, setShowRosterModal] = useState(false);
   const [showMessageModal, setShowMessageModal] = useState(false);
   const [messageText, setMessageText] = useState('');
   const [messageSending, setMessageSending] = useState(false);
@@ -225,7 +226,10 @@ const StudentDashboard = () => {
                      <p key={r.id} className="text-sm md:text-base font-medium opacity-90"><span className="font-bold">[{r.name}]</span> {r.description}</p>
                  ))}
               </div>
-              <button onClick={() => setShowPopup(true)} className="inline-flex items-center gap-1 text-sm font-bold underline opacity-80 hover:opacity-100">나의 임무 다시보기</button>
+              <div className="flex flex-wrap items-center gap-3">
+                <button onClick={() => setShowPopup(true)} className="inline-flex items-center gap-1 text-sm font-bold underline opacity-80 hover:opacity-100">나의 임무 다시보기</button>
+                <button onClick={() => setShowRosterModal(true)} className="inline-flex items-center gap-1.5 text-xs md:text-sm font-bold bg-white/20 hover:bg-white/30 border border-white/20 px-3 py-1.5 rounded-lg transition-colors shadow-sm"><span className="text-base">👥</span> 전체 부서 명단 보기</button>
+              </div>
             </div>
           </div>
 
@@ -254,6 +258,82 @@ const StudentDashboard = () => {
             </div>
           </div>
         </main>
+      )}
+
+      {/* Department Roster Modal */}
+      {showRosterModal && (
+        <div className="fixed inset-0 bg-black/50 backdrop-blur-sm flex items-center justify-center p-4 z-50 animate-in fade-in duration-200">
+          <div className="bg-white rounded-3xl p-6 md:p-8 max-w-2xl w-full relative shadow-2xl max-h-[85vh] flex flex-col">
+            <button onClick={() => setShowRosterModal(false)} className="absolute top-4 right-4 text-gray-400 hover:text-gray-600 transition-colors">
+              <X size={24} />
+            </button>
+            <div className="flex items-center gap-3 mb-6 shrink-0">
+              <div className="w-12 h-12 bg-indigo-100 rounded-2xl flex items-center justify-center flex-shrink-0">
+                <span className="text-xl md:text-2xl">👥</span>
+              </div>
+              <div>
+                <h2 className="text-xl md:text-2xl font-bold text-gray-800">부서별 소속 명단</h2>
+                <p className="text-xs md:text-sm text-gray-500 mt-0.5">현재 어느 부서에 누가 속해있는지 확인해보세요!</p>
+              </div>
+            </div>
+
+            <div className="overflow-y-auto custom-scrollbar pr-2 pb-4 space-y-4 flex-1">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                {ministries.map(ministry => {
+                  const deptStudents = users.filter(u => u.type === 'student' && u.ministryId === ministry.id);
+                  return (
+                    <div key={ministry.id} className={`p-4 rounded-xl border ${ministry.color} bg-white shadow-sm flex flex-col`}>
+                      <div className="flex items-center justify-between mb-3 border-b border-gray-100 pb-2">
+                         <h3 className="font-bold text-gray-800 flex items-center gap-1.5">
+                            {ministry.name}
+                         </h3>
+                         <span className={`text-xs font-bold px-2 py-0.5 rounded-full ${ministry.color} border border-current opacity-80`}>{deptStudents.length}명</span>
+                      </div>
+                      <div className="flex-1 mt-1">
+                        {deptStudents.length > 0 ? (
+                          <div className="flex flex-wrap gap-1.5">
+                             {deptStudents.map(student => (
+                                <div key={student.id} className="flex items-center gap-1.5 bg-gray-50 border border-gray-200 px-2 py-1 rounded text-xs text-gray-700 font-bold shadow-sm whitespace-nowrap">
+                                   {student.name}
+                                </div>
+                             ))}
+                          </div>
+                        ) : (
+                          <p className="text-xs text-gray-400 font-medium italic mt-2">배정된 학생이 없습니다.</p>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })}
+                
+                {/* Unassigned Section */}
+                {(() => {
+                  const unassignedStudents = users.filter(u => u.type === 'student' && !u.ministryId);
+                  if (unassignedStudents.length === 0) return null;
+                  return (
+                    <div className="p-4 rounded-xl border border-gray-200 bg-gray-50 shadow-sm flex flex-col">
+                      <div className="flex items-center justify-between mb-3 border-b border-gray-200 pb-2">
+                         <h3 className="font-bold text-gray-500 flex items-center gap-1.5">
+                            미배정
+                         </h3>
+                         <span className="text-xs font-bold px-2 py-0.5 rounded-full border border-gray-300 text-gray-500 bg-white">{unassignedStudents.length}명</span>
+                      </div>
+                      <div className="flex-1 mt-1">
+                        <div className="flex flex-wrap gap-1.5">
+                           {unassignedStudents.map(student => (
+                              <div key={student.id} className="flex items-center gap-1.5 bg-white border border-gray-200 px-2 py-1 rounded text-xs text-gray-500 font-bold shadow-sm whitespace-nowrap">
+                                 {student.name}
+                              </div>
+                           ))}
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })()}
+              </div>
+            </div>
+          </div>
+        </div>
       )}
 
       {/* Floating Buttons */}
