@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { useAppContext } from '../../context/AppContext';
-import { Plus, Edit2, Trash2, Building, Shield, ClipboardList, Info, ChevronDown, ChevronUp, BookOpen, Users, CheckCircle2 } from 'lucide-react';
+import { Plus, Edit2, Trash2, Building, Shield, ClipboardList, Info, ChevronDown, ChevronUp, BookOpen, Users, CheckCircle2, FileSpreadsheet, Copy, Download, ExternalLink, Check, X } from 'lucide-react';
 
 const JobManagement = () => {
   const { 
@@ -166,6 +166,173 @@ const JobManagement = () => {
 
   // --- Draft Assignment State (explicit changes only) ---
   const [draftAssignments, setDraftAssignments] = useState({});
+
+  // --- Google Sheets Export Modal State ---
+  const [showExportModal, setShowExportModal] = useState(false);
+  const [includeUnsubmitted, setIncludeUnsubmitted] = useState(true);
+  const [includeSummary, setIncludeSummary] = useState(false);
+  const [copyFeedback, setCopyFeedback] = useState(''); // '' | 'copied' | 'opened'
+
+  const getSortedStudents = () => {
+    return [...students].sort((a, b) => {
+      if (sortOption === 'name') return a.name.localeCompare(b.name);
+
+      const appA = jobApplications.find(app => app.userId === a.id);
+      const appB = jobApplications.find(app => app.userId === b.id);
+
+      const getMinName = (app) => {
+        const idx = sortOption === 'choice1' ? 0 : sortOption === 'choice2' ? 1 : 2;
+        const cId = app?.choices?.[idx];
+        if (!cId) return 'ZZZZ';
+        const min = ministries.find(m => m.id === cId);
+        return min ? min.name : 'ZZZZ';
+      };
+
+      const nameA = getMinName(appA);
+      const nameB = getMinName(appB);
+
+      if (nameA === nameB) return a.name.localeCompare(b.name);
+      return nameA.localeCompare(nameB);
+    });
+  };
+
+  const buildSheetRows = () => {
+    const headers = ['이름', '제출 여부', '현재 부서', '과거 경험 부서', '1지망', '2지망', '3지망', '지원 이유', '배정 예정 부서', '제출 시각'];
+    const sorted = getSortedStudents();
+    const rows = [headers];
+
+    sorted.forEach(student => {
+      const app = jobApplications.find(a => a.userId === student.id);
+      if (!includeUnsubmitted && !app) return;
+
+      const currentMin = ministries.find(m => m.id === student.ministryId);
+      const min1 = app ? ministries.find(m => m.id === app.choices?.[0]) : null;
+      const min2 = app ? ministries.find(m => m.id === app.choices?.[1]) : null;
+      const min3 = app ? ministries.find(m => m.id === app.choices?.[2]) : null;
+
+      const pastText = (student.pastMinistries && student.pastMinistries.length > 0)
+        ? student.pastMinistries.map(h => {
+            const isObj = typeof h === 'object';
+            const pastId = isObj ? h.ministryId : h;
+            const date = isObj ? h.date : '';
+            const pastMin = ministries.find(m => m.id === pastId);
+            if (!pastMin) return null;
+            return date ? `${pastMin.name}(${date})` : pastMin.name;
+          }).filter(Boolean).join(', ')
+        : '-';
+
+      const draftVal = draftAssignments[student.id];
+      let plannedMinName = currentMin?.name || '미배정';
+      if (draftVal === 'UNASSIGN') {
+        plannedMinName = '미배정';
+      } else if (draftVal) {
+        plannedMinName = ministries.find(m => m.id === draftVal)?.name || plannedMinName;
+      }
+
+      const rawTime = app?.updatedAt || app?.timestamp;
+      const formattedTime = rawTime
+        ? new Date(rawTime).toLocaleString('ko-KR', {
+            year: 'numeric',
+            month: '2-digit',
+            day: '2-digit',
+            hour: '2-digit',
+            minute: '2-digit',
+            hour12: false
+          })
+        : '-';
+
+      rows.push([
+        student.name,
+        app ? '제출 완료' : '미제출',
+        currentMin?.name || '미배정',
+        pastText || '-',
+        min1?.name || '-',
+        min2?.name || '-',
+        min3?.name || '-',
+        app?.reason?.trim() || '-',
+        plannedMinName,
+        formattedTime
+      ]);
+    });
+
+    if (includeSummary) {
+      rows.push([]);
+      rows.push(['[부서별 지망 집계]', '1지망', '2지망', '3지망', '합계']);
+      ministries.forEach(min => {
+        const c1 = jobApplications.filter(a => a.choices?.[0] === min.id).length;
+        const c2 = jobApplications.filter(a => a.choices?.[1] === min.id).length;
+        const c3 = jobApplications.filter(a => a.choices?.[2] === min.id).length;
+        rows.push([min.name, String(c1), String(c2), String(c3), String(c1 + c2 + c3)]);
+      });
+    }
+
+    return rows;
+  };
+
+  const escapeTSVCell = (value) => {
+    const str = String(value ?? '').replace(/\r\n/g, '\n');
+    if (str.includes('\t') || str.includes('\n') || str.includes('"')) {
+      return `"${str.replace(/"/g, '""')}"`;
+    }
+    return str;
+  };
+
+  const escapeCSVCell = (value) => {
+    const str = String(value ?? '').replace(/\r\n/g, '\n');
+    if (str.includes(',') || str.includes('\n') || str.includes('"')) {
+      return `"${str.replace(/"/g, '""')}"`;
+    }
+    return str;
+  };
+
+  const copyTextToClipboard = async (text) => {
+    if (navigator.clipboard && window.isSecureContext) {
+      await navigator.clipboard.writeText(text);
+      return;
+    }
+    const textarea = document.createElement('textarea');
+    textarea.value = text;
+    textarea.style.position = 'fixed';
+    textarea.style.opacity = '0';
+    document.body.appendChild(textarea);
+    textarea.focus();
+    textarea.select();
+    document.execCommand('copy');
+    document.body.removeChild(textarea);
+  };
+
+  const handleCopyTSV = async (openNewSheet = false) => {
+    try {
+      const rows = buildSheetRows();
+      const tsv = rows.map(row => row.map(escapeTSVCell).join('\t')).join('\n');
+      await copyTextToClipboard(tsv);
+      setCopyFeedback(openNewSheet ? 'opened' : 'copied');
+      if (openNewSheet) {
+        window.open('https://sheets.new', '_blank', 'noopener,noreferrer');
+      }
+      setTimeout(() => setCopyFeedback(''), 5000);
+    } catch (err) {
+      console.error('클립보드 복사 실패:', err);
+      alert('클립보드 복사에 실패했습니다. 대신 CSV 파일 다운로드를 이용해주세요.');
+    }
+  };
+
+  const handleDownloadCSV = () => {
+    const rows = buildSheetRows();
+    const csv = '\uFEFF' + rows.map(row => row.map(escapeCSVCell).join(',')).join('\r\n');
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    const safeTitle = (jobAppConfig?.title || titleInput || '업무희망서').replace(/[\\/:*?"<>|]/g, '_');
+    const today = new Date();
+    const dateStr = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
+    link.href = url;
+    link.download = `${safeTitle}_${dateStr}.csv`;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+  };
 
   const handleDraftChange = (userId, minId) => {
     setDraftAssignments(prev => {
@@ -819,8 +986,20 @@ const JobManagement = () => {
                 {/* Student List */}
                 <div className="bg-white rounded-2xl border border-gray-200 shadow-sm overflow-hidden flex-1 flex flex-col">
                     <div className="p-4 border-b border-gray-100 bg-gray-50 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                        <h3 className="font-bold text-gray-700">학생 제출 내역 및 부서 배정 ({students.length}명)</h3>
-                        <div className="flex items-center gap-2">
+                        <div className="flex items-center gap-2 flex-wrap">
+                            <h3 className="font-bold text-gray-700">학생 제출 내역 및 부서 배정 ({students.length}명)</h3>
+                            <span className="text-xs font-bold px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-600 border border-indigo-100">
+                                제출 {jobApplications.filter(a => students.some(s => s.id === a.userId)).length} / {students.length}명
+                            </span>
+                        </div>
+                        <div className="flex items-center gap-2 flex-wrap">
+                            <button
+                                onClick={() => { setCopyFeedback(''); setShowExportModal(true); }}
+                                className="flex items-center gap-1.5 px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-sm font-bold shadow-sm transition-all whitespace-nowrap"
+                                title="업무희망서 데이터를 구글 시트 형식으로 내보냅니다"
+                            >
+                                <FileSpreadsheet className="w-4 h-4" /> 구글 시트 내보내기
+                            </button>
                             <span className="text-sm font-bold text-gray-500">정렬 기준:</span>
                             <select 
                                 value={sortOption} 
@@ -849,26 +1028,7 @@ const JobManagement = () => {
                                 </tr>
                             </thead>
                             <tbody className="divide-y divide-gray-100">
-                                {[...students].sort((a, b) => {
-                                    if (sortOption === 'name') return a.name.localeCompare(b.name);
-                                    
-                                    const appA = jobApplications.find(app => app.userId === a.id);
-                                    const appB = jobApplications.find(app => app.userId === b.id);
-                                    
-                                    const getMinName = (app) => {
-                                        const idx = sortOption === 'choice1' ? 0 : sortOption === 'choice2' ? 1 : 2;
-                                        const cId = app?.choices?.[idx];
-                                        if (!cId) return 'ZZZZ'; // 밑으로 보내기
-                                        const min = ministries.find(m => m.id === cId);
-                                        return min ? min.name : 'ZZZZ';
-                                    };
-                                    
-                                    const nameA = getMinName(appA);
-                                    const nameB = getMinName(appB);
-                                    
-                                    if (nameA === nameB) return a.name.localeCompare(b.name);
-                                    return nameA.localeCompare(nameB);
-                                }).map(student => {
+                                {getSortedStudents().map(student => {
                                     const app = jobApplications.find(a => a.userId === student.id);
                                     const currentMin = ministries.find(m => m.id === student.ministryId);
                                     const min1 = app ? ministries.find(m => m.id === app.choices[0]) : null;
@@ -1034,6 +1194,131 @@ const JobManagement = () => {
                 </div>
             </div>
         )}
+
+        {/* Google Sheets Export Modal */}
+        {showExportModal && (() => {
+            const previewRows = buildSheetRows();
+            const submittedCount = jobApplications.filter(a => students.some(s => s.id === a.userId)).length;
+            const sortLabel = sortOption === 'name' ? '이름순' : sortOption === 'choice1' ? '1지망순' : sortOption === 'choice2' ? '2지망순' : '3지망순';
+
+            return (
+                <div className="fixed inset-0 bg-black/50 backdrop-blur-sm flex items-center justify-center p-4 z-50">
+                    <div className="bg-white rounded-2xl shadow-2xl max-w-4xl w-full max-h-[88vh] flex flex-col overflow-hidden border border-gray-100">
+                        {/* Modal Header */}
+                        <div className="p-5 border-b border-gray-100 flex items-center justify-between bg-emerald-50/60">
+                            <div className="flex items-center gap-3">
+                                <div className="w-10 h-10 rounded-xl bg-emerald-600 text-white flex items-center justify-center shrink-0 shadow-sm">
+                                    <FileSpreadsheet className="w-5 h-5" />
+                                </div>
+                                <div>
+                                    <h3 className="font-bold text-gray-800 text-lg">구글 시트로 희망서 데이터 내보내기</h3>
+                                    <p className="text-xs text-gray-500 mt-0.5">
+                                        {jobAppConfig?.title || titleInput || '업무희망서'} · 제출 {submittedCount}명 / 전체 {students.length}명 · 현재 정렬: {sortLabel}
+                                    </p>
+                                </div>
+                            </div>
+                            <button
+                                onClick={() => setShowExportModal(false)}
+                                className="p-2 text-gray-400 hover:text-gray-600 hover:bg-white rounded-lg transition-colors"
+                            >
+                                <X className="w-5 h-5" />
+                            </button>
+                        </div>
+
+                        {/* Options & Feedback */}
+                        <div className="p-4 border-b border-gray-100 bg-white flex flex-col gap-3">
+                            <div className="flex flex-wrap items-center gap-4 text-sm">
+                                <label className="flex items-center gap-2 cursor-pointer font-medium text-gray-700 select-none">
+                                    <input
+                                        type="checkbox"
+                                        checked={includeUnsubmitted}
+                                        onChange={(e) => setIncludeUnsubmitted(e.target.checked)}
+                                        className="w-4 h-4 accent-emerald-600 rounded"
+                                    />
+                                    미제출 학생도 포함하기
+                                </label>
+                                <label className="flex items-center gap-2 cursor-pointer font-medium text-gray-700 select-none">
+                                    <input
+                                        type="checkbox"
+                                        checked={includeSummary}
+                                        onChange={(e) => setIncludeSummary(e.target.checked)}
+                                        className="w-4 h-4 accent-emerald-600 rounded"
+                                    />
+                                    하단에 부서별 1·2·3지망 집계표 추가
+                                </label>
+                            </div>
+
+                            {copyFeedback && (
+                                <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-sm font-bold flex items-center gap-2">
+                                    <Check className="w-4 h-4 text-emerald-600 shrink-0" />
+                                    {copyFeedback === 'opened'
+                                        ? '표 데이터가 클립보드에 복사되었고 새 구글 시트가 열렸습니다! 시트의 A1 셀을 누르고 Ctrl+V (붙여넣기) 하세요.'
+                                        : '표 데이터가 클립보드에 복사되었습니다! 원하시는 구글 시트에 Ctrl+V (붙여넣기) 하세요.'}
+                                </div>
+                            )}
+                        </div>
+
+                        {/* Data Preview */}
+                        <div className="p-4 flex-1 overflow-auto bg-gray-50/50">
+                            <div className="text-xs font-bold text-gray-500 mb-2 flex items-center justify-between">
+                                <span>내보낼 데이터 미리보기 (총 {Math.max(0, previewRows.length - 1)}행)</span>
+                                <span className="text-gray-400 font-normal">구글 시트에 붙여넣으면 열이 자동으로 깔끔하게 나뉩니다</span>
+                            </div>
+                            <div className="bg-white border border-gray-200 rounded-xl overflow-x-auto shadow-sm">
+                                <table className="w-full text-left text-xs border-collapse min-w-[760px]">
+                                    <thead className="bg-gray-100 border-b border-gray-200">
+                                        <tr>
+                                            {previewRows[0].map((col, idx) => (
+                                                <th key={idx} className="px-3 py-2 font-bold text-gray-700 whitespace-nowrap border-r border-gray-200 last:border-r-0">
+                                                    {col}
+                                                </th>
+                                            ))}
+                                        </tr>
+                                    </thead>
+                                    <tbody className="divide-y divide-gray-100">
+                                        {previewRows.slice(1).map((row, rIdx) => (
+                                            <tr key={rIdx} className={row.length === 0 ? 'h-3 bg-gray-50' : 'hover:bg-emerald-50/30'}>
+                                                {row.length === 0 ? (
+                                                    <td colSpan={previewRows[0].length} className="p-1" />
+                                                ) : (
+                                                    previewRows[0].map((_, cIdx) => (
+                                                        <td key={cIdx} className="px-3 py-2 text-gray-700 border-r border-gray-100 last:border-r-0 max-w-[200px] truncate" title={row[cIdx] || ''}>
+                                                            {row[cIdx] ?? ''}
+                                                        </td>
+                                                    ))
+                                                )}
+                                            </tr>
+                                        ))}
+                                    </tbody>
+                                </table>
+                            </div>
+                        </div>
+
+                        {/* Action Buttons */}
+                        <div className="p-4 border-t border-gray-100 bg-white flex flex-col sm:flex-row items-stretch sm:items-center justify-end gap-2.5">
+                            <button
+                                onClick={handleDownloadCSV}
+                                className="flex items-center justify-center gap-1.5 px-4 py-2.5 bg-gray-100 hover:bg-gray-200 text-gray-700 rounded-xl font-bold text-sm transition-colors"
+                            >
+                                <Download className="w-4 h-4" /> CSV 파일 다운로드
+                            </button>
+                            <button
+                                onClick={() => handleCopyTSV(false)}
+                                className="flex items-center justify-center gap-1.5 px-4 py-2.5 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 rounded-xl font-bold text-sm transition-colors"
+                            >
+                                <Copy className="w-4 h-4" /> 표 데이터만 복사
+                            </button>
+                            <button
+                                onClick={() => handleCopyTSV(true)}
+                                className="flex items-center justify-center gap-1.5 px-5 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl font-bold text-sm shadow-sm transition-colors"
+                            >
+                                <ExternalLink className="w-4 h-4" /> 복사 후 새 구글 시트 열기
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            );
+        })()}
     </div>
   );
 };
