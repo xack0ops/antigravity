@@ -6,7 +6,7 @@ import { getLocalDateString } from '../utils/dateUtils';
 import TimetableEditor from './TimetableEditor';
 import JudicialSystem from './features/JudicialSystem';
 import UserManual from './features/UserManual';
-import { getPositions, getLeaderId } from '../utils/leaders';
+import { getPositions, getLeaderId, isTaskAssignedToUser, isTaskVisibleToday } from '../utils/leaders';
 
 const StudentDashboard = () => {
   const { currentUser, tasks, roles, ministries, users, toggleTask, logout, currentTimetable, fetchTimetable, saveTimetable, addTeacherMessage, updatePassword } = useAppContext();
@@ -53,7 +53,9 @@ const StudentDashboard = () => {
   const roleColor = myMinistry ? myMinistry.color : 'border-gray-200 bg-gray-50';
 
   const myTasks = tasks.filter(t => {
-      if (!currentUser.roleIds?.includes(t.roleId)) return false;
+      if (!isTaskAssignedToUser(t, currentUser, ministries, users)) return false;
+      return isTaskVisibleToday(t);
+      /* legacy:
       const freq = t.frequency || { type: 'daily', days: [] };
       if (freq.type === 'specific_days') {
           // 8시간을 빼서 오전 8시를 기준으로 요일이 변경되도록 설정
@@ -61,7 +63,7 @@ const StudentDashboard = () => {
           const todayDay = resetBoundaryDate.getDay(); // 0 is Sunday
           return freq.days.includes(todayDay);
       }
-      return true; // daily and weekly tasks always show up
+      return true; */ // daily and weekly tasks always show up
   });
 
   const canAccessJudicial = currentUser.type === 'admin' ||
@@ -547,6 +549,11 @@ const TaskItem = ({ task, toggleTask, onAction }) => {
         <p onClick={!isCompleted ? () => toggleTask(task.id) : undefined} className={`font-bold text-lg md:text-xl ${textClass} cursor-pointer leading-snug`}>{task.text}</p>
         <div className="flex justify-between items-center mt-2">
           <div className="flex gap-2">
+            {task.ministerOnly && (
+              <span className="text-xs font-bold px-2.5 py-1 rounded-full bg-amber-100 text-amber-800">
+                👑 장관 전용
+              </span>
+            )}
             {isAdminTask ? (
               <span className={`text-xs font-bold px-2.5 py-1 rounded-full ${isCompleted ? 'bg-green-100 text-green-700' : 'bg-orange-100 text-orange-700'}`}>
                 {isCompleted ? '선생님 확인 완료' : (isPending ? '검사 대기중...' : '선생님 확인 필요')}

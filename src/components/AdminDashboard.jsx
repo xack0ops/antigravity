@@ -1,6 +1,6 @@
 import React, { useState, useCallback, useRef } from 'react';
 import { useAppContext } from '../context/AppContext';
-import { LogOut, KeyRound, UserPlus, Trash2, ChevronDown, ChevronUp, BookOpen, Wrench, Calendar, X, Scale, BellRing, Sheet, Loader2, ExternalLink, Shield, Star, Plus, Edit2, Gamepad2 } from 'lucide-react';
+import { LogOut, KeyRound, UserPlus, Trash2, ChevronDown, ChevronUp, BookOpen, Wrench, Calendar, X, Scale, BellRing, Sheet, Loader2, ExternalLink, Shield, Star, Plus, Edit2, Gamepad2, ClipboardList } from 'lucide-react';
 import { db } from '../firebase';
 import { doc, getDoc, setDoc } from 'firebase/firestore';
 import { GOOGLE_CLIENT_ID, GOOGLE_SHEETS_SCOPE } from '../googleConfig';
@@ -17,10 +17,16 @@ import StateCouncil from './features/StateCouncil';
 import AdminManual from './features/AdminManual';
 import BoardGameManager from './features/BoardGameManager';
 import DepartmentOverview from './features/DepartmentOverview';
-import { getUserTitles } from '../utils/leaders';
+import DailyReportsAdmin from './features/DailyReportsAdmin';
+import { getReportDateString } from '../utils/dateUtils';
+import { getUserTitles, isTaskAssignedToUser } from '../utils/leaders';
 
 const AdminDashboard = () => {
-  const { users, roles, tasks, ministries, assignStudentRoles, updatePassword, addUser, deleteUser, logout, teacherMessages, deleteTeacherMessage, currentUser, scoreTransactions, scoreShop, addScoreShopItem, updateScoreShopItem, deleteScoreShopItem, getUserScoreSummary, impersonateUser, studentNotices, addStudentNotice, deleteStudentNotice } = useAppContext();
+  const { users, roles, tasks, ministries, assignStudentRoles, updatePassword, addUser, deleteUser, logout, teacherMessages, deleteTeacherMessage, currentUser, scoreTransactions, scoreShop, addScoreShopItem, updateScoreShopItem, deleteScoreShopItem, getUserScoreSummary, impersonateUser, studentNotices, addStudentNotice, deleteStudentNotice, dailyReports, ministerReports } = useAppContext();
+  const todayReportDate = getReportDateString();
+  const hasTodayHelpRequest =
+    dailyReports.some(r => r.date === todayReportDate && r.hasHelpRequest) ||
+    ministerReports.some(r => r.date === todayReportDate && r.needsHelp);
   const [activeTab, setActiveTab] = useState('management'); // 'management', 'tools', 'judicial', 'messages'
   const [activeTool, setActiveTool] = useState(null); // 'timetable', etc.
   const [showAdminManual, setShowAdminManual] = useState(false);
@@ -72,8 +78,8 @@ const AdminDashboard = () => {
 
   // Progress Calculation
   const getStudentProgress = (student) => {
-      if (!student.roleIds || student.roleIds.length === 0) return { total: 0, done: 0, percent: 0 };
-      const studentTasks = tasks.filter(t => student.roleIds.includes(t.roleId));
+      // ministerOnly 업무는 roleIds와 무관하게 장관에게 배정됨
+      const studentTasks = tasks.filter(t => isTaskAssignedToUser(t, student, ministries, users));
       if (studentTasks.length === 0) return { total: 0, done: 0, percent: 0 };
 
       // Done = completed (self-checked) or verified (legacy)
@@ -212,6 +218,22 @@ const AdminDashboard = () => {
                 {teacherMessages.length > 0 && <span className="bg-amber-500 text-white text-[10px] font-bold rounded-full w-5 h-5 flex items-center justify-center">{teacherMessages.length}</span>}
               </div>
             </button>
+            <button
+              onClick={() => setActiveTab('reports')}
+              className={`flex-1 py-3 px-4 rounded-lg text-sm font-bold transition-all ${
+                activeTab === 'reports'
+                  ? 'bg-white text-indigo-600 shadow-sm'
+                  : 'text-gray-500 hover:text-gray-700'
+              }`}
+            >
+              <div className="flex items-center justify-center gap-2">
+                <ClipboardList size={18} />
+                일일 보고서
+                {hasTodayHelpRequest && (
+                  <span className="bg-rose-500 text-white text-[10px] font-bold rounded-full px-1.5 py-0.5 leading-none">도움</span>
+                )}
+              </div>
+            </button>
           </div>
 
           {/* Content Area */}
@@ -309,7 +331,7 @@ const AdminDashboard = () => {
                                             <p className="text-sm text-gray-400 italic">부여된 역할/업무가 없습니다.</p>
                                         ) : (
                                             <div className="space-y-2">
-                                                {tasks.filter(t => student.roleIds?.includes(t.roleId)).map(task => {
+                                                {tasks.filter(t => isTaskAssignedToUser(t, student, ministries, users)).map(task => {
                                                     let statusColor = "bg-gray-100 text-gray-400"; // Not started
                                                     let statusText = "미완료";
                                                     
@@ -640,6 +662,9 @@ const AdminDashboard = () => {
             )}
             {activeTab === 'judicial' && (
                 <JudicialSystem />
+            )}
+            {activeTab === 'reports' && (
+                <DailyReportsAdmin />
             )}
             {activeTab === 'messages' && (
                 <div className="space-y-8">

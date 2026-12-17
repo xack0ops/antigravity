@@ -7,9 +7,13 @@ import AssignmentManager from './AssignmentManager';
 import FineRecordManager from './FineRecordManager';
 import BudgetManager from './BudgetManager';
 import BoardGameManager from './BoardGameManager';
+import MinisterReportModal from './MinisterReportModal';
+import PresidentReportModal from './PresidentReportModal';
+import { getReportDateString } from '../../utils/dateUtils';
+import { isTaskAssignedToUser, isTaskVisibleToday, getMinisterMinistry, isPresident, getReportableMinistries } from '../../utils/leaders';
 
 const MyJob = ({ onNavigate }) => {
-    const { currentUser, tasks, roles, ministries, toggleTask, addTeacherMessage, jobApplications, jobAppConfig, submitJobApplication } = useAppContext();
+    const { currentUser, users, tasks, roles, ministries, toggleTask, addTeacherMessage, jobApplications, jobAppConfig, submitJobApplication, ministerReports, dailyReports } = useAppContext();
     const [showPopup, setShowPopup] = useState(false);
     const [showMessageModal, setShowMessageModal] = useState(false);
     const [messageText, setMessageText] = useState('');
@@ -79,18 +83,22 @@ const MyJob = ({ onNavigate }) => {
     const [showFineRecords, setShowFineRecords] = useState(false);
     const [showBudgetManager, setShowBudgetManager] = useState(false);
     const [showBoardGameManager, setShowBoardGameManager] = useState(false);
+    const [showMinisterReport, setShowMinisterReport] = useState(false);
+    const [showPresidentReport, setShowPresidentReport] = useState(false);
+
+    const reportDate = getReportDateString();
+    const ministerMinistry = getMinisterMinistry(currentUser, ministries, users);
+    const isUserPresident = isPresident(currentUser, ministries, users);
+    const todayMinisterSubmitted = ministerMinistry
+        ? ministerReports.some(r => r.date === reportDate && r.ministryId === ministerMinistry.id)
+        : false;
+    const todayDailySubmitted = dailyReports.some(r => r.date === reportDate);
+    const reportableCount = getReportableMinistries(ministries).length;
+    const todayReportedMinistryCount = ministerReports.filter(r => r.date === reportDate).length;
     
-    const myTasks = tasks.filter(t => {
-        if (!currentUser.roleIds?.includes(t.roleId)) return false;
-        const freq = t.frequency || { type: 'daily', days: [] };
-        if (freq.type === 'specific_days') {
-            // 8시간을 빼서 오전 8시를 기준으로 요일이 변경되도록 설정
-            const resetBoundaryDate = new Date(Date.now() - (8 * 60 * 60 * 1000));
-            const todayDay = resetBoundaryDate.getDay();
-            return freq.days.includes(todayDay);
-        }
-        return true;
-    });
+    const myTasks = tasks.filter(t =>
+        isTaskAssignedToUser(t, currentUser, ministries, users) && isTaskVisibleToday(t)
+    );
 
     const handleSendMessage = async () => {
         if (!messageText.trim()) return;
@@ -109,7 +117,7 @@ const MyJob = ({ onNavigate }) => {
         }
     };
 
-    if (myRoles.length === 0 && !canManageLifeNote) return (
+    if (myRoles.length === 0 && !canManageLifeNote && myTasks.length === 0) return (
         <div className="text-center py-12">
             <h2 className="text-xl font-bold text-gray-800">아직 역할이 없습니다.</h2>
             <p className="text-gray-500">선생님께 역할을 배정해달라고 말씀드리세요.</p>
@@ -118,6 +126,45 @@ const MyJob = ({ onNavigate }) => {
 
     return (
         <div className="space-y-6 animate-in fade-in slide-in-from-bottom-4 duration-500">
+            {/* 장관 / 대통령 일일 보고 배너 (해당 직책자에게만 표시) */}
+            {ministerMinistry && (
+                <div className={`p-5 rounded-2xl border-2 shadow-sm flex flex-col sm:flex-row items-center justify-between gap-4 ${todayMinisterSubmitted ? 'bg-emerald-50 border-emerald-200' : 'bg-amber-50 border-amber-300'}`}>
+                    <div className="text-center sm:text-left">
+                        <h3 className="font-black text-gray-800 mb-1">
+                            👑 {ministerMinistry.name} 장관 일일 보고 {todayMinisterSubmitted ? '✅' : ''}
+                        </h3>
+                        <p className="text-sm text-gray-600">
+                            {todayMinisterSubmitted ? '오늘 보고를 제출했습니다. 필요하면 언제든 수정할 수 있어요.' : '오늘 부서 활동을 확인하고 대통령에게 보고해주세요.'}
+                        </p>
+                    </div>
+                    <button
+                        onClick={() => setShowMinisterReport(true)}
+                        className={`px-5 py-3 rounded-xl font-black text-sm text-white shadow-sm shrink-0 transition-colors w-full sm:w-auto ${todayMinisterSubmitted ? 'bg-emerald-600 hover:bg-emerald-700' : 'bg-amber-500 hover:bg-amber-600'}`}
+                    >
+                        {todayMinisterSubmitted ? '보고 수정하기' : '대통령에게 보고하기 →'}
+                    </button>
+                </div>
+            )}
+
+            {isUserPresident && (
+                <div className={`p-5 rounded-2xl border-2 shadow-sm flex flex-col sm:flex-row items-center justify-between gap-4 ${todayDailySubmitted ? 'bg-emerald-50 border-emerald-200' : 'bg-indigo-50 border-indigo-300'}`}>
+                    <div className="text-center sm:text-left">
+                        <h3 className="font-black text-gray-800 mb-1">
+                            🇰🇷 대통령 일일 보고서 수합 ({todayReportedMinistryCount}/{reportableCount} 부서 보고) {todayDailySubmitted ? '✅' : ''}
+                        </h3>
+                        <p className="text-sm text-gray-600">
+                            {todayDailySubmitted ? '오늘 선생님 보고서를 제출했습니다. 내용을 수정할 수 있어요.' : '장관 보고를 확인하고 선생님께 오늘의 학급 보고서를 제출하세요.'}
+                        </p>
+                    </div>
+                    <button
+                        onClick={() => setShowPresidentReport(true)}
+                        className={`px-5 py-3 rounded-xl font-black text-sm text-white shadow-sm shrink-0 transition-colors w-full sm:w-auto ${todayDailySubmitted ? 'bg-emerald-600 hover:bg-emerald-700' : 'bg-indigo-600 hover:bg-indigo-700'}`}
+                    >
+                        {todayDailySubmitted ? '보고서 수정하기' : '일일 보고서 수합하기 →'}
+                    </button>
+                </div>
+            )}
+
             {/* Job Application Banner */}
             {jobAppConfig?.active && currentUser.type === 'student' && (
                 <div className={`p-4 rounded-xl border-l-4 shadow-sm flex flex-col md:flex-row items-center justify-between gap-4 ${myApplication ? 'bg-green-50 border-green-500' : 'bg-indigo-50 border-indigo-500'}`}>
@@ -520,6 +567,13 @@ const MyJob = ({ onNavigate }) => {
                     </div>
                 </div>
             )}
+
+            {showMinisterReport && ministerMinistry && (
+                <MinisterReportModal ministry={ministerMinistry} onClose={() => setShowMinisterReport(false)} />
+            )}
+            {showPresidentReport && isUserPresident && (
+                <PresidentReportModal onClose={() => setShowPresidentReport(false)} />
+            )}
         </div>
     );
 };
@@ -564,6 +618,11 @@ const TaskItem = ({ task, toggleTask, onNavigate }) => {
           
           <div className="flex justify-between items-center mt-2">
               <div className="flex gap-2">
+                    {task.ministerOnly && (
+                        <span className="text-xs font-bold px-2.5 py-1 rounded-full bg-amber-100 text-amber-800">
+                            👑 장관 전용
+                        </span>
+                    )}
                     <span className={`text-xs font-bold px-2.5 py-1 rounded-full ${isCompleted ? 'bg-green-100 text-green-700' : 'bg-gray-100 text-gray-500 font-medium'}`}>
                         {isCompleted ? '완료됨' : '스스로 체크'}
                     </span>

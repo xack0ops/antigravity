@@ -3,7 +3,7 @@ import { INITIAL_DATA } from '../data/mockData';
 import { DEFAULT_TIMETABLE } from '../data/timetableData';
 import { WIKI_DATA } from '../data/wikiData';
 import { db } from '../firebase';
-import { getLocalDateString } from '../utils/dateUtils';
+import { getLocalDateString, getReportDateString } from '../utils/dateUtils';
 import { 
   addDoc,
   deleteDoc,
@@ -41,6 +41,8 @@ export const AppProvider = ({ children }) => {
   const [boardGameRentals, setBoardGameRentals] = useState([]);
   const [jobApplications, setJobApplications] = useState([]);
   const [jobAppConfig, setJobAppConfig] = useState({ active: false, title: '' });
+  const [ministerReports, setMinisterReports] = useState([]);
+  const [dailyReports, setDailyReports] = useState([]);
   const [currentUser, setCurrentUser] = useState(null);
   const [originalAdminId, setOriginalAdminId] = useState(null);
   const [currentTimetable, setCurrentTimetable] = useState({ periods: Array(6).fill('') });
@@ -226,6 +228,93 @@ export const AppProvider = ({ children }) => {
         }
     });
 
+    // Listen to Minister Reports (장관 일일 보고)
+    const unsubMinisterReports = onSnapshot(
+        query(collection(db, 'minister_reports'), orderBy('date', 'desc')),
+        (snapshot) => {
+            setMinisterReports(snapshot.docs.map(d => ({ id: d.id, ...d.data() })));
+        }
+    );
+
+    // Listen to Daily Reports (대통령 수합 일일 보고서)
+    const unsubDailyReports = onSnapshot(
+        query(collection(db, 'daily_reports'), orderBy('date', 'desc')),
+        (snapshot) => {
+            setDailyReports(snapshot.docs.map(d => ({ id: d.id, ...d.data() })));
+        }
+    );
+
+    // One-time Firestore migration: clean up deprecated tasks, update t_audit_1, sync built-in role duties
+    // settings/migrations.taskCleanupV1 플래그로 1회만 실행하여 교사 커스텀 업무/역할 및 추후 수정 보존
+    const runTaskCleanupMigrationV1 = async () => {
+        try {
+            const migRef = doc(db, 'settings', 'migrations');
+            const migSnap = await getDoc(migRef);
+            if (migSnap.exists() && migSnap.data()?.taskCleanupV1) return;
+
+            const DELETED_TASK_IDS = new Set([
+                't_pres_1', 't_pres_2', 't_pol_1', 't_pol_3', 't_safe_1',
+                't_moe_1', 't_econ_1', 't_audit_2', 't_bank_1', 't_bank_2',
+                't_mat_1', 't_mat_2', 't_mat_3', 't_media_1', 't_fairy_3'
+            ]);
+            const UPDATED_ROLE_IDS = new Set([
+                'r_president', 'r_police', 'r_mediator', 'r_briefing', 'r_wage',
+                'r_audit', 'r_moe_head', 'r_material', 'r_media', 'r_avengers'
+            ]);
+
+            const [tasksSnap, rolesSnap] = await Promise.all([
+                getDocs(collection(db, 'tasks')),
+                getDocs(collection(db, 'roles')),
+            ]);
+
+            const batch = writeBatch(db);
+
+            // 1) 삭제 대상 기본 업무 ID만 제거 (교사 커스텀 업무는 건드리지 않음)
+            let hasAuditTask = false;
+            tasksSnap.docs.forEach(taskDoc => {
+                if (DELETED_TASK_IDS.has(taskDoc.id)) {
+                    batch.delete(taskDoc.ref);
+                } else if (taskDoc.id === 't_audit_1') {
+                    hasAuditTask = true;
+                    batch.update(taskDoc.ref, {
+                        frequency: { type: 'specific_days', days: [5] },
+                        ministerOnly: true,
+                        ministryId: 'm3',
+                    });
+                }
+            });
+
+            if (!hasAuditTask) {
+                const auditTemplate = INITIAL_DATA.tasks.find(t => t.id === 't_audit_1');
+                if (auditTemplate) {
+                    batch.set(doc(db, 'tasks', 't_audit_1'), { ...auditTemplate, status: 'pending' });
+                }
+            }
+
+            // 2) 기본 역할의 duties 정리 (교사 커스텀 역할은 건드리지 않음)
+            rolesSnap.docs.forEach(roleDoc => {
+                if (UPDATED_ROLE_IDS.has(roleDoc.id)) {
+                    const updatedRole = INITIAL_DATA.roles.find(r => r.id === roleDoc.id);
+                    if (updatedRole) {
+                        batch.update(roleDoc.ref, { duties: updatedRole.duties });
+                    }
+                }
+            });
+
+            // 3) 1회 실행 완료 플래그 기록
+            batch.set(migRef, {
+                taskCleanupV1: true,
+                taskCleanupV1At: new Date().toISOString(),
+            }, { merge: true });
+
+            await batch.commit();
+            console.log('Task & role cleanup migration (v1) applied once.');
+        } catch (err) {
+            console.error('Task cleanup migration failed:', err);
+        }
+    };
+    runTaskCleanupMigrationV1();
+
     // Daily and Weekly task reset
     const checkAndResetTasks = async () => {
         const now = new Date();
@@ -319,6 +408,8 @@ export const AppProvider = ({ children }) => {
       unsubBoardGameRentals();
       unsubJobApps();
       unsubJobAppConfig();
+      unsubMinisterReports();
+      unsubDailyReports();
     };
   }, []);
 
@@ -1017,11 +1108,110 @@ export const AppProvider = ({ children }) => {
     return querySnapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
   };
 
+  // --- 장관 → 대통령 → 선생님 일일 보고 체계 ---
+  // 장관 보고 제출/수정 (문서 ID: `${date}_${ministryId}`)
+  // 대통령이 이미 같은 날 보고서를 제출한 상태라면 daily_reports 스냅샷과 hasHelpRequest도 함께 갱신
+  const submitMinisterReport = async ({
+    date,
+    ministryId,
+    ministryName,
+    ministerId,
+    ministerName,
+    autoSummary = [],
+    note = '',
+    needsHelp = false,
+    helpDetail = '',
+  }) => {
+    const reportDate = date || getReportDateString();
+    const docId = `${reportDate}_${ministryId}`;
+    const ref = doc(db, 'minister_reports', docId);
+    const existingSnap = await getDoc(ref);
+    const nowIso = new Date().toISOString();
+
+    const payload = {
+      date: reportDate,
+      ministryId,
+      ministryName,
+      ministerId,
+      ministerName,
+      autoSummary,
+      note: note.trim() || '특이사항 없음',
+      needsHelp: Boolean(needsHelp),
+      helpDetail: needsHelp ? helpDetail.trim() : '',
+      submittedAt: existingSnap.exists() ? (existingSnap.data().submittedAt || nowIso) : nowIso,
+      updatedAt: nowIso,
+    };
+
+    await setDoc(ref, payload, { merge: true });
+
+    // 같은 날 대통령 일일 보고서가 이미 제출되어 있으면 스냅샷을 자동 동기화
+    const dailyRef = doc(db, 'daily_reports', reportDate);
+    const dailySnap = await getDoc(dailyRef);
+    if (dailySnap.exists()) {
+      const existingDaily = dailySnap.data();
+      const updatedSnapshots = {
+        ...(existingDaily.ministerReportSnapshots || {}),
+        [ministryId]: payload,
+      };
+      const anyMinisterNeedsHelp = Object.values(updatedSnapshots).some(r => r?.needsHelp);
+      const hasHelpRequest = anyMinisterNeedsHelp || Boolean(existingDaily.hasTeacherNotice);
+      await updateDoc(dailyRef, {
+        [`ministerReportSnapshots.${ministryId}`]: payload,
+        hasHelpRequest,
+        updatedAt: nowIso,
+      });
+    }
+
+    return payload;
+  };
+
+  // 대통령 수합 일일 보고서 제출/수정 (문서 ID: `${date}`)
+  const submitDailyReport = async ({
+    date,
+    presidentId,
+    presidentName,
+    checkedMinistries = [],
+    ministerReportSnapshots = {},
+    cabinetSummary = [],
+    moodScore,
+    bestThing = '',
+    hasTeacherNotice = false,
+    teacherNotice = '',
+  }) => {
+    const reportDate = date || getReportDateString();
+    const ref = doc(db, 'daily_reports', reportDate);
+    const existingSnap = await getDoc(ref);
+    const nowIso = new Date().toISOString();
+
+    const anyMinisterNeedsHelp = Object.values(ministerReportSnapshots).some(r => r?.needsHelp);
+    const hasHelpRequest = anyMinisterNeedsHelp || Boolean(hasTeacherNotice);
+
+    const payload = {
+      date: reportDate,
+      presidentId,
+      presidentName,
+      checkedMinistries,
+      ministerReportSnapshots,
+      cabinetSummary,
+      moodScore: Number(moodScore),
+      bestThing: bestThing.trim(),
+      hasTeacherNotice: Boolean(hasTeacherNotice),
+      teacherNotice: hasTeacherNotice ? teacherNotice.trim() : '',
+      hasHelpRequest,
+      submittedAt: existingSnap.exists() ? (existingSnap.data().submittedAt || nowIso) : nowIso,
+      updatedAt: nowIso,
+    };
+
+    await setDoc(ref, payload, { merge: true });
+    return payload;
+  };
+
   return (
     <AppContext.Provider value={{
       users, roles, ministries, tasks, wikiEntries, incidents, teacherMessages, laws,
       scoreTransactions, scoreShop, fineRecords, classBudget, budgetTransactions, marketPosts,
       boardGames, boardGameRentals, jobApplications, jobAppConfig,
+      ministerReports, dailyReports, submitMinisterReport, submitDailyReport,
       currentUser, originalAdminId,
       loading,
       login, logout, impersonateUser, stopImpersonating,

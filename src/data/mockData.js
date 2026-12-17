@@ -12,10 +12,11 @@ export const INITIAL_DATA = {
     // 1. 국무회의
     {
       id: 'r_president', ministryId: 'm1', name: '대통령',
-      description: '학급을 대표하고 부서별 업무를 총괄하며 교실 내 질서를 관리합니다.',
+      description: '학급을 대표하고 각 부서 장관의 일일 보고를 수합해 선생님께 전달합니다.',
       duties: [
-        '교실 내 질서 관리 및 규칙 준수 확인',
-        '부서별 업무 조율 및 선생님 소통'
+        '각 부서 장관의 일일 보고 확인 및 수합',
+        '매일 학급 분위기·잘된 일·전달 사항을 정리해 선생님께 일일 보고서 제출',
+        '부서 간 업무 조율 및 국무회의(청원·법안·재판) 현황 파악'
       ]
     },
     {
@@ -44,50 +45,55 @@ export const INITIAL_DATA = {
     },
     {
       id: 'r_police', ministryId: 'm2', name: '우리반 경찰',
-      description: '교실 내 질서를 유지하고 사고를 예방합니다.',
+      description: '교실 내 질서를 유지하고 규칙 위반 사건을 재판소에 기록합니다.',
       duties: [
-        '점심시간/전담시간 대열 순찰 및 질서 유지',
-        '규칙 위반 시 재판소 앱 기록',
-        '주간 범죄 예방 캠페인 기획 및 홍보'
+        '규칙 위반 시 솔로몬의 재판소 앱 기록',
+        '교실 질서 특이사항 파악 및 행정안전부 장관 일일 보고 지원'
       ]
     },
     {
       id: 'r_mediator', ministryId: 'm2', name: '안전 요원',
-      description: '벌금 입력 및 교실 내 안전 요소를 점검합니다.',
+      description: '교실 내 안전과 질서 특이사항을 살펴 장관 보고를 돕습니다.',
       duties: [
-        '수페 앱 벌금 입력',
-        '안전 요소 점검 및 보고'
+        '교실 내 안전·질서 특이사항 파악 후 행정안전부 장관에게 공유',
+        '부서 활동 중 도움이 필요한 사항 정리 및 보고 지원'
       ]
     },
 
     // 3. 기획재정부
     {
       id: 'r_briefing', ministryId: 'm3', name: '경제 부장',
-      description: '예산 관리 및 공공근로(알바) 업무를 총괄합니다.',
-      duties: ['알바 업무 배정 및 일당 지급 관리']
+      description: '학급 예산 흐름을 살피고 기획재정부 보고를 총괄합니다.',
+      duties: [
+        '학급 예산 수입·지출 내역 점검 및 장관 일일 보고 준비',
+        '부서 내 재정 특이사항 정리 및 대통령 보고 지원'
+      ]
     },
     {
       id: 'r_wage', ministryId: 'm3', name: '은행원',
-      description: '주급 계산 및 학급 상점 운영을 담당합니다.',
+      description: '학급 경제·예산 변동 사항을 확인하고 장관 보고를 돕습니다.',
       duties: [
-        '매주 금요일: 주급(월급) 계산 및 최종 승인 요청',
-        '학급 상점 운영 및 수페 앱 결제 확인'
+        '학급 경제·예산 변동 사항 확인 및 기획재정부 장관에게 공유',
+        '재정 관련 건의 및 특이사항 정리'
       ]
     },
     {
       id: 'r_audit', ministryId: 'm3', name: '세금 도우미',
-      description: '세금 징수 확인 및 재정 감사를 수행합니다.',
+      description: '세금 징수 확인 및 재정 특이사항 파악을 돕습니다.',
       duties: [
-        '매주 세금/임대료 징수 확인',
-        '반짝마켓 불건전 거래 모니터링'
+        '매주 금요일 세금/임대료 징수 확인 (기획재정부 장관 전용 업무)',
+        '재정 특이사항 파악 및 장관 보고 지원'
       ]
     },
 
     // 4. 교육부
     {
       id: 'r_moe_head', ministryId: 'm4', name: '학습 부장',
-      description: '수업 분위기 조성 및 학습 지원을 총괄합니다.',
-      duties: ['대통령 합동: 수업 분위기 조성 및 소음 관리']
+      description: '학습 현황을 점검하고 교육부 보고를 총괄합니다.',
+      duties: [
+        '인생노트·과제 미제출 현황 확인 및 교육부 장관 일일 보고 준비',
+        '학급 학습 분위기 및 특이사항 정리·보고'
+      ]
     },
     {
       id: 'r_homework', ministryId: 'm4', name: '공부 도우미',
@@ -96,11 +102,10 @@ export const INITIAL_DATA = {
     },
     {
       id: 'r_material', ministryId: 'm4', name: '준비물 도우미',
-      description: '수업 준비물 및 태블릿 PC를 관리합니다.',
+      description: '수업 준비 및 학습 관련 불편 사항을 살펴 장관 보고를 돕습니다.',
       duties: [
-        '다음 시간 준비물 안내',
-        '태블릿 PC 수거 및 충전 상태 점검',
-        '학습지 배부 및 채점 보조'
+        '수업 준비 및 학습 관련 특이사항 파악 후 교육부 장관에게 공유',
+        '교육부 활동 지원 및 일일 보고 내용 확인'
       ]
     },
 
@@ -122,8 +127,11 @@ export const INITIAL_DATA = {
     },
     {
       id: 'r_media', ministryId: 'm5', name: '추억 사진사',
-      description: '학급의 소중한 순간들을 사진으로 기록합니다.',
-      duties: ['일상 및 행사 사진 촬영/업로드']
+      description: '학급 행사와 일상 소식을 정리해 문화체육부 보고를 돕습니다.',
+      duties: [
+        '학급 행사·일상 활동 소식 정리 및 문화체육부 장관 보고 지원',
+        '부서 활동 중 공유할 만한 특이사항 파악'
+      ]
     },
 
     // 6. 환경보건부
@@ -134,11 +142,10 @@ export const INITIAL_DATA = {
     },
     {
       id: 'r_avengers', ministryId: 'm6', name: '청소 요정',
-      description: '교실 청결 유지 및 게시판 미화를 담당합니다.',
+      description: '교실 청결 유지와 쓰레기통·분리수거를 담당합니다.',
       duties: [
         '개인/공용 구역 청소',
-        '쓰레기통 비우기 및 분리수거',
-        '환경 미화 활동'
+        '쓰레기통 비우기 및 분리수거'
       ]
     }
   ],
@@ -155,10 +162,7 @@ export const INITIAL_DATA = {
 
   // Initial Tasks reflecting the duties
   tasks: [
-    // 🏛️ 국무회의 (대통령/국회의장/대법원장)
-    { id: 't_pres_1', roleId: 'r_president', text: '교실 내 질서 관리: 대열 및 이동 통제, 규칙 준수 확인', type: 'self', frequency: { type: 'daily' } },
-    { id: 't_pres_2', roleId: 'r_president', text: '부서별 업무 조율 결과 및 특이사항 선생님께 보고', type: 'self', frequency: { type: 'daily' } },
-    
+    // 🏛️ 국무회의 (국회의장/대법원장 — 대통령은 일일 보고 체계로 전환)
     { id: 't_speak_1', roleId: 'r_speaker', text: '청원 확인 및 신규 법안 최종 기록', type: 'self', frequency: { type: 'daily' }, action: 'open_petition' },
     { id: 't_speak_2', roleId: 'r_speaker', text: '매주 금요일 정기 학급 회의 진행', type: 'self', frequency: { type: 'specific_days', days: [5] } },
     
@@ -166,36 +170,23 @@ export const INITIAL_DATA = {
     { id: 't_just_2', roleId: 'r_justice', text: '판결문 기록 및 공고', type: 'self', frequency: { type: 'daily' } },
 
     // 🛡️ 행정안전부
-    { id: 't_pol_1', roleId: 'r_police', text: '점심시간/전담시간 대열 순찰 및 질서 유지', type: 'self', frequency: { type: 'daily' } },
     { id: 't_pol_2', roleId: 'r_police', text: '규칙 위반 시 \'솔로몬의 재판소\' 앱 기록', type: 'self', frequency: { type: 'daily' }, action: 'open_judicial' },
-    { id: 't_pol_3', roleId: 'r_police', text: '주간 범죄 예방 캠페인 기획 및 홍보', type: 'self', frequency: { type: 'weekly' } },
-    { id: 't_safe_1', roleId: 'r_mediator', text: '\'수페 앱\' 벌금 입력 및 안전 요소 점검/보고', type: 'self', frequency: { type: 'daily' } },
 
-    // 💰 기획재정부
-    { id: 't_econ_1', roleId: 'r_briefing', text: '공공근로(알바) 업무 배정 및 일당 지급 관리', type: 'self', frequency: { type: 'daily' } },
-    { id: 't_audit_1', roleId: 'r_audit', text: '매주 세금/임대료 징수 확인 및 재정 감사', type: 'self', frequency: { type: 'weekly' } },
-    { id: 't_audit_2', roleId: 'r_audit', text: '\'63랜드 앱\' 내 반짝마켓 불건전 거래 모니터링', type: 'self', frequency: { type: 'daily' } },
-    { id: 't_bank_1', roleId: 'r_wage', text: '매주 금요일: 주급(월급) 계산 및 최종 승인 요청', type: 'self', frequency: { type: 'specific_days', days: [5] } },
-    { id: 't_bank_2', roleId: 'r_wage', text: '학급 상점 오픈 및 수페 앱 결제 확인', type: 'self', frequency: { type: 'daily' } },
+    // 💰 기획재정부 (장관 전용, 매주 금요일)
+    { id: 't_audit_1', roleId: 'r_audit', ministryId: 'm3', ministerOnly: true, text: '매주 세금/임대료 징수 확인 및 재정 감사', type: 'self', frequency: { type: 'specific_days', days: [5] } },
 
     // 📚 교육부
-    { id: 't_moe_1', roleId: 'r_moe_head', text: '대통령 합동: 수업 분위기 조성 및 소음 관리', type: 'self', frequency: { type: 'daily' } },
     { id: 't_hw_1', roleId: 'r_homework', text: '등교 직후: \'인생노트\' 및 과제 미제출자 점검', type: 'self', frequency: { type: 'daily' } },
-    { id: 't_mat_1', roleId: 'r_material', text: '다음 시간 교과서/준비물 안내 (종 치기 1분 전)', type: 'self', frequency: { type: 'daily' } },
-    { id: 't_mat_2', roleId: 'r_material', text: '태블릿 PC 수거 및 충전기 연결 상태 점검', type: 'self', frequency: { type: 'daily' } },
-    { id: 't_mat_3', roleId: 'r_material', text: '학습지 배부 및 1차 채점 도우미 활동', type: 'self', frequency: { type: 'daily' } },
 
     // 🎵 문화체육부
     { id: 't_dj_1', roleId: 'r_dj', text: '점심/청소 시간: 태블릿 활용 음악 방송 송출', type: 'self', frequency: { type: 'daily' } },
     { id: 't_toy_1', roleId: 'r_toy', text: '보드게임 대여/반납 장부 관리 및 부품 검수', type: 'self', frequency: { type: 'daily' } },
-    { id: 't_media_1', roleId: 'r_media', text: '매일 우리 반 추억 사진 촬영 및 폴더 업로드', type: 'self', frequency: { type: 'daily' } },
     { id: 't_event_1', roleId: 'r_event', text: '학급 미니 게임/행사 기획 및 공정한 진행(심판)', type: 'self', frequency: { type: 'weekly' } },
 
     // 🧹 환경보건부
     { id: 't_clean_1', roleId: 'r_clean_head', text: '하교 전 최종 청소 상태 점검 및 하교 승인 보고', type: 'self', frequency: { type: 'daily' } },
     { id: 't_fairy_1', roleId: 'r_avengers', text: '하교 전: 개인 자리 및 공용 구역 청소', type: 'self', frequency: { type: 'daily' } },
     { id: 't_fairy_2', roleId: 'r_avengers', text: '하교 전: 쓰레기통 비우기 및 분리수거', type: 'self', frequency: { type: 'daily' } },
-    { id: 't_fairy_3', roleId: 'r_avengers', text: '환경 미화 (미술 작품 게시 및 게시판 관리)', type: 'self', frequency: { type: 'weekly' } },
   ]
 };
 

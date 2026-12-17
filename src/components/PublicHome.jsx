@@ -1,7 +1,10 @@
 import React, { useEffect, useState } from 'react';
 import { useAppContext } from '../context/AppContext';
 import { Calendar, ClipboardList, Home, Gavel, ScrollText, Search, Briefcase, LogOut, KeyRound, X, Star, ShoppingBag, History, AlertCircle, BellRing, BookOpen, Users } from 'lucide-react';
-import { getLocalDateString } from '../utils/dateUtils';
+import { getLocalDateString, getReportDateString } from '../utils/dateUtils';
+import { getMinisterMinistry, isPresident, getReportableMinistries } from '../utils/leaders';
+import MinisterReportModal from './features/MinisterReportModal';
+import PresidentReportModal from './features/PresidentReportModal';
 import { subscribeToCollection } from '../utils/firebaseUtils';
 import { DEFAULT_TIMETABLE } from '../data/timetableData';
 import StateCouncil from './features/StateCouncil';
@@ -14,7 +17,7 @@ import ScheduleManager from './features/ScheduleManager';
 import { CalendarDays } from 'lucide-react';
 
 const PublicHome = () => {
-  const { subscribeToTimetable, currentUser, logout, updatePassword, scoreShop, getUserScoreSummary, addScoreTransaction, originalAdminId, stopImpersonating, studentNotices, markNoticeRead, ministries, users } = useAppContext();
+  const { subscribeToTimetable, currentUser, logout, updatePassword, scoreShop, getUserScoreSummary, addScoreTransaction, originalAdminId, stopImpersonating, studentNotices, markNoticeRead, ministries, users, ministerReports, dailyReports } = useAppContext();
   const [timetable, setTimetable] = useState({ periods: Array(6).fill('') });
   const [activeTab, setActiveTab] = useState('home');
   const [subTab, setSubTab] = useState(null);
@@ -34,6 +37,18 @@ const PublicHome = () => {
   const [showUserManual, setShowUserManual] = useState(false);
   const [showDepartmentModal, setShowDepartmentModal] = useState(false);
   const [showScheduleModal, setShowScheduleModal] = useState(false);
+  const [showMinisterReport, setShowMinisterReport] = useState(false);
+  const [showPresidentReport, setShowPresidentReport] = useState(false);
+
+  const reportDate = getReportDateString();
+  const ministerMinistry = currentUser ? getMinisterMinistry(currentUser, ministries, users) : null;
+  const isUserPresident = currentUser ? isPresident(currentUser, ministries, users) : false;
+  const todayMinisterSubmitted = ministerMinistry
+    ? ministerReports.some(r => r.date === reportDate && r.ministryId === ministerMinistry.id)
+    : false;
+  const todayDailySubmitted = dailyReports.some(r => r.date === reportDate);
+  const reportableCount = getReportableMinistries(ministries).length;
+  const todayReportedMinistryCount = ministerReports.filter(r => r.date === reportDate).length;
 
   const openPasswordModal = () => {
     setShowPasswordModal(true);
@@ -209,6 +224,60 @@ const PublicHome = () => {
                 <span>현재 부서 현황</span>
               </button>
             </div>
+
+            {/* 장관 / 대통령 전용 일일 보고 진입점 (일반 학생에게는 표시되지 않음) */}
+            {ministerMinistry && (
+              <div className={`rounded-3xl p-5 border-2 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-4 ${todayMinisterSubmitted ? 'bg-emerald-50 border-emerald-200' : 'bg-amber-50 border-amber-300'}`}>
+                <div>
+                  <div className="flex items-center gap-2 mb-1">
+                    <span className="text-xs font-black px-2.5 py-0.5 rounded-full bg-white text-amber-800 border border-amber-200">
+                      👑 {ministerMinistry.name} 장관
+                    </span>
+                    {todayMinisterSubmitted && (
+                      <span className="text-xs font-bold px-2 py-0.5 rounded-full bg-emerald-600 text-white">
+                        오늘 보고 완료
+                      </span>
+                    )}
+                  </div>
+                  <h2 className="text-lg font-black text-gray-800">대통령에게 오늘 부서 활동 보고하기</h2>
+                  <p className="text-xs text-gray-600 mt-0.5">오늘 자동 정리된 활동을 확인하고 특이사항·도움 요청만 간단히 보내세요.</p>
+                </div>
+                <button
+                  onClick={() => setShowMinisterReport(true)}
+                  className={`px-5 py-3 rounded-2xl font-black text-sm text-white shadow-sm shrink-0 transition-colors ${todayMinisterSubmitted ? 'bg-emerald-600 hover:bg-emerald-700' : 'bg-amber-500 hover:bg-amber-600'}`}
+                >
+                  {todayMinisterSubmitted ? '제출한 보고 수정' : '대통령에게 보고하기 →'}
+                </button>
+              </div>
+            )}
+
+            {isUserPresident && (
+              <div className={`rounded-3xl p-5 border-2 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-4 ${todayDailySubmitted ? 'bg-emerald-50 border-emerald-200' : 'bg-indigo-50 border-indigo-300'}`}>
+                <div>
+                  <div className="flex items-center gap-2 mb-1 flex-wrap">
+                    <span className="text-xs font-black px-2.5 py-0.5 rounded-full bg-white text-indigo-800 border border-indigo-200">
+                      🇰🇷 대통령 수합 보고
+                    </span>
+                    <span className="text-xs font-bold px-2 py-0.5 rounded-full bg-white/80 text-indigo-700">
+                      부서 보고 {todayReportedMinistryCount}/{reportableCount}
+                    </span>
+                    {todayDailySubmitted && (
+                      <span className="text-xs font-bold px-2 py-0.5 rounded-full bg-emerald-600 text-white">
+                        오늘 제출 완료
+                      </span>
+                    )}
+                  </div>
+                  <h2 className="text-lg font-black text-gray-800">부서 보고 확인 및 선생님 일일 보고서 제출</h2>
+                  <p className="text-xs text-gray-600 mt-0.5">각 부서 보고를 확인 체크하고 3가지 질문에 답해 선생님께 전달하세요.</p>
+                </div>
+                <button
+                  onClick={() => setShowPresidentReport(true)}
+                  className={`px-5 py-3 rounded-2xl font-black text-sm text-white shadow-sm shrink-0 transition-colors ${todayDailySubmitted ? 'bg-emerald-600 hover:bg-emerald-700' : 'bg-indigo-600 hover:bg-indigo-700'}`}
+                >
+                  {todayDailySubmitted ? '제출한 보고서 수정' : '일일 보고서 수합하기 →'}
+                </button>
+              </div>
+            )}
 
             {/* 점수 카드 */}
             {currentUser && (() => {
@@ -801,6 +870,12 @@ const PublicHome = () => {
       )}
 
       {showUserManual && <UserManual onClose={() => setShowUserManual(false)} />}
+      {showMinisterReport && ministerMinistry && (
+        <MinisterReportModal ministry={ministerMinistry} onClose={() => setShowMinisterReport(false)} />
+      )}
+      {showPresidentReport && isUserPresident && (
+        <PresidentReportModal onClose={() => setShowPresidentReport(false)} />
+      )}
     </div>
   );
 };
