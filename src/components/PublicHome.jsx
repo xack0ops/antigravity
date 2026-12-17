@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { useAppContext } from '../context/AppContext';
 import { Calendar, ClipboardList, Home, Gavel, ScrollText, Search, Briefcase, LogOut, KeyRound, X, Star, ShoppingBag, History, AlertCircle, BellRing, BookOpen, Users } from 'lucide-react';
 import { getLocalDateString, getReportDateString } from '../utils/dateUtils';
-import { getMinisterMinistry, isPresident, getReportableMinistries } from '../utils/leaders';
+import { getMinisterMinistry, isPresident, getReportableMinistries, isTaskAssignedToUser, isTaskVisibleToday } from '../utils/leaders';
 import MinisterReportModal from './features/MinisterReportModal';
 import PresidentReportModal from './features/PresidentReportModal';
 import { subscribeToCollection } from '../utils/firebaseUtils';
@@ -17,7 +17,7 @@ import ScheduleManager from './features/ScheduleManager';
 import { CalendarDays } from 'lucide-react';
 
 const PublicHome = () => {
-  const { subscribeToTimetable, currentUser, logout, updatePassword, scoreShop, getUserScoreSummary, addScoreTransaction, originalAdminId, stopImpersonating, studentNotices, markNoticeRead, ministries, users, ministerReports, dailyReports } = useAppContext();
+  const { subscribeToTimetable, currentUser, logout, updatePassword, scoreShop, getUserScoreSummary, addScoreTransaction, originalAdminId, stopImpersonating, studentNotices, markNoticeRead, ministries, users, tasks, incidents, roles, ministerReports, dailyReports } = useAppContext();
   const [timetable, setTimetable] = useState({ periods: Array(6).fill('') });
   const [activeTab, setActiveTab] = useState('home');
   const [subTab, setSubTab] = useState(null);
@@ -49,6 +49,114 @@ const PublicHome = () => {
   const todayDailySubmitted = dailyReports.some(r => r.date === reportDate);
   const reportableCount = getReportableMinistries(ministries).length;
   const todayReportedMinistryCount = ministerReports.filter(r => r.date === reportDate).length;
+  const studentCount = users.filter(u => u.type === 'student').length;
+  const targetAgreeCount = Math.max(1, Math.ceil(studentCount / 3));
+
+  // 학생 홈 상단: 오늘 먼저 할 일 최대 3개 (우선순위: 1.인생노트·과제 점검 → 2.내 업무 → 3.장관·대통령 보고 → 4.재판소/투표)
+  const topTodayActions = (() => {
+    if (!currentUser) return [];
+    const actions = [];
+
+    // 1순위: 인생노트·과제 점검
+    const unsubmittedCount = activeAssignments.filter(a => !a.submittedUsers?.includes(currentUser.id)).length;
+    const hwTask = tasks.find(t => t.id === 't_hw_1' && isTaskAssignedToUser(t, currentUser, ministries, users) && t.status !== 'completed' && t.status !== 'verified');
+    if (unsubmittedCount > 0) {
+      actions.push({
+        id: 'act_assign',
+        badge: '1순위 · 과제',
+        badgeColor: 'bg-sky-100 text-sky-700',
+        title: `미제출 과제 ${unsubmittedCount}건 확인하기`,
+        desc: '인생노트·과제 제출 상태를 확인하세요.',
+        cta: '확인하기',
+        onClick: () => setActiveTab('myjob'),
+      });
+    } else if (hwTask) {
+      actions.push({
+        id: 'act_hw',
+        badge: '1순위 · 점검',
+        badgeColor: 'bg-sky-100 text-sky-700',
+        title: hwTask.text,
+        desc: '등교 후 인생노트와 과제 미제출자를 점검하세요.',
+        cta: '점검하기',
+        onClick: () => setActiveTab('myjob'),
+      });
+    }
+
+    // 2순위: 내 업무 (미완료 오늘 업무)
+    const pendingMyTasks = tasks.filter(t =>
+      t.id !== (hwTask?.id || '') &&
+      isTaskAssignedToUser(t, currentUser, ministries, users) &&
+      isTaskVisibleToday(t) &&
+      t.status !== 'completed' &&
+      t.status !== 'verified'
+    );
+    pendingMyTasks.slice(0, 2).forEach(t => {
+      actions.push({
+        id: `act_task_${t.id}`,
+        badge: t.ministerOnly ? '👑 장관 업무' : '내 업무',
+        badgeColor: t.ministerOnly ? 'bg-amber-100 text-amber-800' : 'bg-emerald-100 text-emerald-700',
+        title: t.text,
+        desc: '나의 업무 탭에서 완료 체크를 할 수 있어요.',
+        cta: '업무 보기',
+        onClick: () => setActiveTab('myjob'),
+      });
+    });
+
+    // 3순위: 장관·대통령 보고 (아직 오늘 미제출인 경우 우선 표시)
+    if (ministerMinistry && !todayMinisterSubmitted) {
+      actions.push({
+        id: 'act_minister_report',
+        badge: '👑 장관 보고',
+        badgeColor: 'bg-amber-100 text-amber-800',
+        title: `${ministerMinistry.name} 일일 보고 제출하기`,
+        desc: '자동 정리된 오늘 활동을 확인하고 대통령에게 보고하세요.',
+        cta: '보고하기',
+        onClick: () => setShowMinisterReport(true),
+      });
+    }
+    if (isUserPresident && !todayDailySubmitted) {
+      actions.push({
+        id: 'act_president_report',
+        badge: '🇰🇷 대통령 보고',
+        badgeColor: 'bg-indigo-100 text-indigo-700',
+        title: `선생님 일일 보고서 수합·제출 (${todayReportedMinistryCount}/${reportableCount})`,
+        desc: '부서 보고를 확인하고 3가지 질문에 답해 제출하세요.',
+        cta: '수합하기',
+        onClick: () => setShowPresidentReport(true),
+      });
+    }
+
+    // 4순위: 재판소·투표
+    const myMin = ministries.find(m => m.id === currentUser.ministryId);
+    const myRoleNames = roles.filter(r => currentUser.roleIds?.includes(r.id)).map(r => r.name);
+    const isJudicialAuth = myMin?.name === '행정안전부' || myRoleNames.includes('대법원장');
+    const pendingIncidents = incidents.filter(inc => inc.status === 'pending' || inc.status === 'investigating');
+    if (isJudicialAuth && pendingIncidents.length > 0) {
+      actions.push({
+        id: 'act_judicial',
+        badge: '⚖️ 재판소',
+        badgeColor: 'bg-purple-100 text-purple-700',
+        title: `확인·판결 대기 사건 ${pendingIncidents.length}건`,
+        desc: '재판소에서 접수된 사건을 확인하세요.',
+        cta: '재판소 열기',
+        onClick: () => setActiveTab('judicial'),
+      });
+    }
+    const unvotedSurveyCount = activeSurveys.filter(s => !s.votedUsers?.includes(currentUser.id)).length;
+    if (unvotedSurveyCount > 0) {
+      actions.push({
+        id: 'act_survey',
+        badge: '🗳️ 투표',
+        badgeColor: 'bg-violet-100 text-violet-700',
+        title: `참여할 학급 투표 ${unvotedSurveyCount}건`,
+        desc: '국무회의 설문조사에서 의견을 남겨주세요.',
+        cta: '투표하기',
+        onClick: () => { setSubTab('survey'); setActiveTab('petition'); },
+      });
+    }
+
+    return actions.slice(0, 3);
+  })();
 
   const openPasswordModal = () => {
     setShowPasswordModal(true);
@@ -211,116 +319,90 @@ const PublicHome = () => {
         {activeTab === 'home' && (
           <div className="space-y-6">
             {/* Greeting */}
-            <div className="bg-white rounded-3xl px-7 py-6 border border-gray-100 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div className="bg-white rounded-3xl px-7 py-5 border border-gray-100 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div>
-                <h1 className="text-2xl md:text-3xl font-black text-gray-800 mb-1">오늘도 즐거운 배움! 👋</h1>
-                <p className="text-gray-500 font-medium">{today}</p>
+                <h1 className="text-2xl md:text-3xl font-black text-gray-800 mb-0.5">오늘도 즐거운 배움! 👋</h1>
+                <p className="text-gray-500 font-medium text-sm">{today}</p>
               </div>
               <button
                 onClick={() => setShowDepartmentModal(true)}
-                className="flex items-center justify-center gap-2 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 px-5 py-3 rounded-2xl text-sm font-bold transition-colors shrink-0 shadow-sm"
+                className="flex items-center justify-center gap-2 bg-gray-100 hover:bg-indigo-50 text-gray-600 hover:text-indigo-700 px-4 py-2.5 rounded-2xl text-xs font-bold transition-colors shrink-0"
               >
-                <Users className="w-5 h-5" />
-                <span>현재 부서 현황</span>
+                <Users className="w-4 h-4" />
+                <span>부서 현황</span>
               </button>
             </div>
 
-            {/* 장관 / 대통령 전용 일일 보고 진입점 (일반 학생에게는 표시되지 않음) */}
-            {ministerMinistry && (
-              <div className={`rounded-3xl p-5 border-2 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-4 ${todayMinisterSubmitted ? 'bg-emerald-50 border-emerald-200' : 'bg-amber-50 border-amber-300'}`}>
-                <div>
-                  <div className="flex items-center gap-2 mb-1">
-                    <span className="text-xs font-black px-2.5 py-0.5 rounded-full bg-white text-amber-800 border border-amber-200">
-                      👑 {ministerMinistry.name} 장관
-                    </span>
-                    {todayMinisterSubmitted && (
-                      <span className="text-xs font-bold px-2 py-0.5 rounded-full bg-emerald-600 text-white">
-                        오늘 보고 완료
-                      </span>
-                    )}
-                  </div>
-                  <h2 className="text-lg font-black text-gray-800">대통령에게 오늘 부서 활동 보고하기</h2>
-                  <p className="text-xs text-gray-600 mt-0.5">오늘 자동 정리된 활동을 확인하고 특이사항·도움 요청만 간단히 보내세요.</p>
+            {/* 🎯 오늘 먼저 할 일 (최대 3개 우선 표시) */}
+            <div className="bg-white rounded-3xl p-6 border-2 border-indigo-100 shadow-sm space-y-3">
+              <div className="flex items-center justify-between">
+                <h2 className="text-lg font-black text-gray-800 flex items-center gap-2">
+                  🎯 오늘 먼저 할 일
+                </h2>
+                <span className="text-xs font-bold text-indigo-500">
+                  {topTodayActions.length > 0 ? `${topTodayActions.length}개` : '모두 완료!'}
+                </span>
+              </div>
+              {topTodayActions.length === 0 ? (
+                <div className="rounded-2xl bg-emerald-50/70 border border-emerald-100 px-5 py-4 text-sm font-bold text-emerald-700 flex items-center justify-between flex-wrap gap-2">
+                  <span>🎉 지금 당장 처리할 일이 없습니다! 아래 시간표와 알림장을 확인해 보세요.</span>
                 </div>
+              ) : (
+                <div className="space-y-2.5">
+                  {topTodayActions.map(act => (
+                    <div
+                      key={act.id}
+                      onClick={act.onClick}
+                      className="flex items-center justify-between gap-3 p-4 rounded-2xl border border-gray-100 bg-gray-50/70 hover:bg-indigo-50/50 hover:border-indigo-200 cursor-pointer transition-all"
+                    >
+                      <div className="min-w-0">
+                        <span className={`inline-block text-[11px] font-black px-2 py-0.5 rounded-full mb-1 ${act.badgeColor}`}>
+                          {act.badge}
+                        </span>
+                        <p className="font-bold text-gray-800 text-sm sm:text-base truncate">{act.title}</p>
+                        <p className="text-xs text-gray-500 truncate">{act.desc}</p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={(e) => { e.stopPropagation(); act.onClick(); }}
+                        className="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-black shrink-0 shadow-sm"
+                      >
+                        {act.cta} →
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            {/* 장관 / 대통령 보고 수정 배너 (이미 제출한 경우에만 수정 접근 제공, 미제출은 위 3개 우선 카드에 표시) */}
+            {ministerMinistry && todayMinisterSubmitted && (
+              <div className="rounded-2xl px-5 py-3.5 border border-emerald-200 bg-emerald-50 flex items-center justify-between gap-3 flex-wrap">
+                <span className="text-xs sm:text-sm font-bold text-emerald-800">
+                  ✅ 👑 {ministerMinistry.name} 장관 오늘 보고를 제출했습니다.
+                </span>
                 <button
                   onClick={() => setShowMinisterReport(true)}
-                  className={`px-5 py-3 rounded-2xl font-black text-sm text-white shadow-sm shrink-0 transition-colors ${todayMinisterSubmitted ? 'bg-emerald-600 hover:bg-emerald-700' : 'bg-amber-500 hover:bg-amber-600'}`}
+                  className="px-3.5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold"
                 >
-                  {todayMinisterSubmitted ? '제출한 보고 수정' : '대통령에게 보고하기 →'}
+                  보고 수정
                 </button>
               </div>
             )}
 
-            {isUserPresident && (
-              <div className={`rounded-3xl p-5 border-2 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-4 ${todayDailySubmitted ? 'bg-emerald-50 border-emerald-200' : 'bg-indigo-50 border-indigo-300'}`}>
-                <div>
-                  <div className="flex items-center gap-2 mb-1 flex-wrap">
-                    <span className="text-xs font-black px-2.5 py-0.5 rounded-full bg-white text-indigo-800 border border-indigo-200">
-                      🇰🇷 대통령 수합 보고
-                    </span>
-                    <span className="text-xs font-bold px-2 py-0.5 rounded-full bg-white/80 text-indigo-700">
-                      부서 보고 {todayReportedMinistryCount}/{reportableCount}
-                    </span>
-                    {todayDailySubmitted && (
-                      <span className="text-xs font-bold px-2 py-0.5 rounded-full bg-emerald-600 text-white">
-                        오늘 제출 완료
-                      </span>
-                    )}
-                  </div>
-                  <h2 className="text-lg font-black text-gray-800">부서 보고 확인 및 선생님 일일 보고서 제출</h2>
-                  <p className="text-xs text-gray-600 mt-0.5">각 부서 보고를 확인 체크하고 3가지 질문에 답해 선생님께 전달하세요.</p>
-                </div>
+            {isUserPresident && todayDailySubmitted && (
+              <div className="rounded-2xl px-5 py-3.5 border border-emerald-200 bg-emerald-50 flex items-center justify-between gap-3 flex-wrap">
+                <span className="text-xs sm:text-sm font-bold text-emerald-800">
+                  ✅ 🇰🇷 오늘 선생님 일일 보고서를 제출했습니다. (부서 보고 {todayReportedMinistryCount}/{reportableCount})
+                </span>
                 <button
                   onClick={() => setShowPresidentReport(true)}
-                  className={`px-5 py-3 rounded-2xl font-black text-sm text-white shadow-sm shrink-0 transition-colors ${todayDailySubmitted ? 'bg-emerald-600 hover:bg-emerald-700' : 'bg-indigo-600 hover:bg-indigo-700'}`}
+                  className="px-3.5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold"
                 >
-                  {todayDailySubmitted ? '제출한 보고서 수정' : '일일 보고서 수합하기 →'}
+                  보고서 수정
                 </button>
               </div>
             )}
-
-            {/* 점수 카드 */}
-            {currentUser && (() => {
-              const { currentScore, accumulatedScore, creditGrade } = scoreSummary;
-              const cc = getCreditColor(creditGrade);
-              return (
-                <div className={`${cc.bg} rounded-3xl px-7 py-5 border border-gray-100 shadow-sm`}>
-                  <div className="flex items-center justify-between flex-wrap gap-3">
-                    <div className="flex items-center gap-3">
-                      <div className="w-10 h-10 bg-amber-100 rounded-2xl flex items-center justify-center">
-                        <Star className="w-5 h-5 text-amber-500" />
-                      </div>
-                      <div>
-                        <p className="text-xs font-bold text-gray-400 uppercase tracking-wide">생활태도 점수</p>
-                        <div className="flex items-baseline gap-2 flex-wrap">
-                          <span className={`text-2xl font-black ${currentScore < 0 ? 'text-red-500' : cc.text}`}>{currentScore}점</span>
-                          {creditGrade > 0 && (
-                            <span className={`text-xs font-bold px-2 py-0.5 rounded-full ${cc.badge}`}>신용등급 {creditGrade}</span>
-                          )}
-                        </div>
-                        <p className="text-xs text-gray-400 mt-0.5">누적 <strong className="text-gray-600">{accumulatedScore}점</strong></p>
-                      </div>
-                    </div>
-                    <div className="flex items-center gap-2">
-                      <button
-                        onClick={() => setShowScoreHistory(true)}
-                        className="flex items-center gap-2 bg-white/50 hover:bg-white/80 text-gray-700 px-4 py-2.5 rounded-2xl text-sm font-bold transition-colors shadow-sm"
-                      >
-                        <History className="w-4 h-4" /> 내역 보기
-                      </button>
-                      {scoreShop.length > 0 && (
-                        <button
-                          onClick={() => { setShowScoreShop(true); setSpendSuccess(false); }}
-                          className="flex items-center gap-2 bg-amber-500 hover:bg-amber-600 text-white px-4 py-2.5 rounded-2xl text-sm font-bold transition-colors shadow-sm"
-                        >
-                          <ShoppingBag className="w-4 h-4" /> 점수 사용하기
-                        </button>
-                      )}
-                    </div>
-                  </div>
-                </div>
-              );
-            })()}
 
             {/* 시간표 + 알림장 — 태블릿에서 2컬럼 */}
             <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
@@ -394,7 +476,7 @@ const PublicHome = () => {
                     );
                     const newPetitions = activePetitions.filter(petition => {
                       if (petition.agreedUsers?.includes(currentUser?.id)) return false;
-                      if (petition.agreeCount >= 10) return false;
+                      if (petition.agreeCount >= targetAgreeCount) return false;
                       const lastChecked = currentUser ? getPetitionLastChecked(currentUser.id) : null;
                       if (!lastChecked) return true;
                       const created = petition.createdAt?.toDate ? petition.createdAt.toDate() : (petition.createdAt ? new Date(petition.createdAt) : null);
@@ -513,6 +595,49 @@ const PublicHome = () => {
                 </div>
               </div>
             </div>
+
+            {/* 참고 정보: 생활태도 점수 카드 (행동 항목 아래에 배치) */}
+            {currentUser && (() => {
+              const { currentScore, accumulatedScore, creditGrade } = scoreSummary;
+              const cc = getCreditColor(creditGrade);
+              return (
+                <div className={`${cc.bg} rounded-3xl px-7 py-5 border border-gray-100 shadow-sm`}>
+                  <div className="flex items-center justify-between flex-wrap gap-3">
+                    <div className="flex items-center gap-3">
+                      <div className="w-10 h-10 bg-amber-100 rounded-2xl flex items-center justify-center">
+                        <Star className="w-5 h-5 text-amber-500" />
+                      </div>
+                      <div>
+                        <p className="text-xs font-bold text-gray-400 uppercase tracking-wide">생활태도 점수</p>
+                        <div className="flex items-baseline gap-2 flex-wrap">
+                          <span className={`text-2xl font-black ${currentScore < 0 ? 'text-red-500' : cc.text}`}>{currentScore}점</span>
+                          {creditGrade > 0 && (
+                            <span className={`text-xs font-bold px-2 py-0.5 rounded-full ${cc.badge}`}>신용등급 {creditGrade}</span>
+                          )}
+                        </div>
+                        <p className="text-xs text-gray-400 mt-0.5">누적 <strong className="text-gray-600">{accumulatedScore}점</strong></p>
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <button
+                        onClick={() => setShowScoreHistory(true)}
+                        className="flex items-center gap-2 bg-white/50 hover:bg-white/80 text-gray-700 px-4 py-2.5 rounded-2xl text-sm font-bold transition-colors shadow-sm"
+                      >
+                        <History className="w-4 h-4" /> 내역 보기
+                      </button>
+                      {scoreShop.length > 0 && (
+                        <button
+                          onClick={() => { setShowScoreShop(true); setSpendSuccess(false); }}
+                          className="flex items-center gap-2 bg-amber-500 hover:bg-amber-600 text-white px-4 py-2.5 rounded-2xl text-sm font-bold transition-colors shadow-sm"
+                        >
+                          <ShoppingBag className="w-4 h-4" /> 점수 사용하기
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                </div>
+              );
+            })()}
           </div>
         )}
 

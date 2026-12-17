@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useAppContext } from '../../context/AppContext';
-import { subscribeToCollection, addPetition, agreeToPetition, deletePetition, subscribeToDoc, updateFeatureData } from '../../utils/firebaseUtils';
+import { subscribeToCollection, addPetition, agreeToPetition, deletePetition, togglePetitionMeetingIntro, subscribeToDoc, updateFeatureData } from '../../utils/firebaseUtils';
+import { isSpeaker } from '../../utils/leaders';
 import { ThumbsUp, PenTool, AlertCircle, Trash2, BookOpen, MessageSquare, Gavel, Save, X, Edit3 } from 'lucide-react';
 
 const DEFAULT_GUIDES = {
@@ -24,7 +25,7 @@ const DEFAULT_GUIDES = {
     },
     petition: {
         title: "🏛️ 육삼랜드 국회 시나리오: 우리 반 청원 심사 및 규칙 만들기",
-        description: "💡 [학급 청원 회의]란? 학급 게시판에 올라온 건의사항 중, 일정 수(10명) 이상의 동의 받은 안건만 국회의 정식 회의 주제로 다룹니다. 감정적인 불평불만을 줄이고, 다수가 공감하는 진짜 문제를 효율적으로 해결하는 실제 민주주의 방식입니다.",
+        description: "💡 [학급 청원 회의]란? 학급 게시판에 올라온 건의사항 중, 전체 학생 수의 1/3 이상 동의를 받은 안건을 국회의 정식 회의 주제로 다룹니다. 기준에 못 미친 청원도 국회의장이 검토해 회의에서 소개할 수 있습니다.",
         script: `[1단계: 회의 시작 및 청원 내용 발표]
 국회의장: "지금부터 제 [몇]회 육삼랜드 국회를 시작하겠습니다. 오늘 서기(기록)는 [서기 학생 이름] 의원님께서 수고해 주시겠습니다. 오늘 다룰 핵심 주제는 육삼랜드 국민 [동의한 인원수]명의 서명을 받아 정식으로 뽑힌 [청원 제목] 청원입니다."
 
@@ -43,7 +44,10 @@ const DEFAULT_GUIDES = {
 };
 
 const PetitionBoard = () => {
-    const { currentUser } = useAppContext();
+    const { currentUser, users, ministries } = useAppContext();
+    const studentCount = users.filter(u => u.type === 'student').length;
+    const targetAgreeCount = Math.max(1, Math.ceil(studentCount / 3));
+    const canMarkMeetingIntro = currentUser?.type === 'admin' || isSpeaker(currentUser, ministries, users);
     const [petitions, setPetitions] = useState([]);
     const [isWriting, setIsWriting] = useState(false);
     const [newTitle, setNewTitle] = useState('');
@@ -60,7 +64,7 @@ const PetitionBoard = () => {
             const expiredPetitionIds = [];
 
             data.forEach(petition => {
-                if (petition.agreeCount < 10) {
+                if (petition.agreeCount < targetAgreeCount && !petition.introducedInMeeting) {
                     const createdAt = petition.createdAt?.toDate ? petition.createdAt.toDate() : (petition.createdAt ? new Date(petition.createdAt) : null);
                     
                     if (createdAt) {
@@ -105,7 +109,7 @@ const PetitionBoard = () => {
             unsubPetitions();
             unsubGuides();
         };
-    }, []);
+    }, [targetAgreeCount]);
 
     const handleEditStart = () => {
         setEditData({ 
@@ -147,7 +151,9 @@ const PetitionBoard = () => {
             <div className="flex flex-col md:flex-row justify-between items-start md:items-center bg-white p-6 rounded-2xl shadow-sm border border-gray-100 gap-4">
                 <div>
                     <h2 className="text-2xl font-bold text-gray-800">🏛️ 국무회의 청원 게시판</h2>
-                    <p className="text-gray-500 text-sm mt-1">우리 반을 위한 좋은 의견을 제안해주세요!</p>
+                    <p className="text-gray-500 text-sm mt-1">
+                        전체 학생({studentCount}명)의 1/3 이상인 <strong className="text-indigo-600">{targetAgreeCount}명</strong>이 동의하면 정식 회의 안건이 됩니다.
+                    </p>
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
                     <button onClick={() => { setActiveTab('petitions'); setIsEditing(false); }}
@@ -228,10 +234,11 @@ const PetitionBoard = () => {
                         ) : (
                             petitions.map(petition => {
                                 const hasAgreed = petition.agreedUsers?.includes(currentUser?.id);
+                                const isTargetReached = (petition.agreeCount || 0) >= targetAgreeCount;
                                 return (
                                 <div 
                                     key={petition.id} 
-                                    className={`bg-white p-6 rounded-2xl shadow-sm border transition-all ${petition.agreeCount >= 10 ? 'border-red-400 ring-4 ring-red-50' : 'border-gray-100 hover:border-blue-200'} relative group`}
+                                    className={`bg-white p-6 rounded-2xl shadow-sm border transition-all ${isTargetReached ? 'border-red-400 ring-4 ring-red-50' : petition.introducedInMeeting ? 'border-indigo-300 ring-2 ring-indigo-50' : 'border-gray-100 hover:border-blue-200'} relative group`}
                                 >
                                     {currentUser?.type === 'admin' && (
                                         <button
@@ -249,36 +256,63 @@ const PetitionBoard = () => {
 
                                     <div className="flex justify-between items-start mb-4 pr-10">
                                         <div>
-                                            {petition.agreeCount >= 10 && (
-                                                <span className="inline-block bg-red-100 text-red-600 text-xs font-bold px-2 py-1 rounded-full mb-2 animate-pulse">
-                                                    🔥 답변 대기 중 (10명 달성!)
-                                                </span>
-                                            )}
+                                            <div className="flex flex-wrap items-center gap-1.5 mb-2">
+                                                {isTargetReached ? (
+                                                    <span className="inline-block bg-red-100 text-red-600 text-xs font-bold px-2.5 py-1 rounded-full animate-pulse">
+                                                        🔥 정식 안건 달성 ({petition.agreeCount}/{targetAgreeCount}명)
+                                                    </span>
+                                                ) : (
+                                                    <span className="inline-block bg-blue-50 text-blue-600 text-xs font-bold px-2.5 py-1 rounded-full">
+                                                        진행 중 ({petition.agreeCount || 0}/{targetAgreeCount}명 · 1/3 기준)
+                                                    </span>
+                                                )}
+                                                {petition.introducedInMeeting && (
+                                                    <span className="inline-block bg-indigo-100 text-indigo-700 text-xs font-bold px-2.5 py-1 rounded-full">
+                                                        🗣️ 회의 소개 예정
+                                                    </span>
+                                                )}
+                                            </div>
                                             <h3 className="text-xl font-bold text-gray-800">{petition.title}</h3>
                                             <p className="text-sm text-gray-400 mt-1">제안자: {petition.author} • {petition.createdAt ? new Date(petition.createdAt.toDate()).toLocaleDateString() : ''}</p>
                                         </div>
-                                        <div className="text-center bg-gray-50 px-4 py-2 rounded-xl">
-                                            <span className="block text-xs text-gray-400 font-bold mb-1">동의</span>
-                                            <span className={`text-2xl font-black ${petition.agreeCount >= 10 ? 'text-red-500' : 'text-blue-600'}`}>
-                                                {petition.agreeCount}
+                                        <div className="text-center bg-gray-50 px-4 py-2 rounded-xl shrink-0">
+                                            <span className="block text-xs text-gray-400 font-bold mb-0.5">동의 / 목표</span>
+                                            <span className={`text-2xl font-black ${isTargetReached ? 'text-red-500' : 'text-blue-600'}`}>
+                                                {petition.agreeCount || 0}
                                             </span>
+                                            <span className="text-sm font-bold text-gray-400">/{targetAgreeCount}</span>
                                         </div>
                                     </div>
                                     <p className="text-gray-600 leading-relaxed mb-6 whitespace-pre-wrap">{petition.content}</p>
-                                    <button 
-                                        onClick={() => {
-                                            if(!hasAgreed) agreeToPetition(petition.id, currentUser.id);
-                                        }}
-                                        className={`w-full py-3 rounded-xl font-bold flex items-center justify-center gap-2 transition-all active:scale-95 ${
-                                            petition.agreeCount >= 10 || hasAgreed
-                                                ? 'bg-gray-100 text-gray-400 cursor-not-allowed' 
-                                                : 'bg-blue-50 text-blue-600 hover:bg-blue-100'
-                                        }`}
-                                        disabled={petition.agreeCount >= 10 || hasAgreed}
-                                    >
-                                        <ThumbsUp className="w-5 h-5" />
-                                        {petition.agreeCount >= 10 ? '목표 달성 완료!' : hasAgreed ? '이미 동의했습니다' : '동의합니다'}
-                                    </button>
+                                    <div className="flex flex-col sm:flex-row gap-2">
+                                        <button 
+                                            onClick={() => {
+                                                if(!hasAgreed) agreeToPetition(petition.id, currentUser.id);
+                                            }}
+                                            className={`flex-1 py-3 rounded-xl font-bold flex items-center justify-center gap-2 transition-all active:scale-95 ${
+                                                isTargetReached || hasAgreed
+                                                    ? 'bg-gray-100 text-gray-400 cursor-not-allowed' 
+                                                    : 'bg-blue-50 text-blue-600 hover:bg-blue-100'
+                                            }`}
+                                            disabled={isTargetReached || hasAgreed}
+                                        >
+                                            <ThumbsUp className="w-5 h-5" />
+                                            {isTargetReached ? `목표 달성 완료 (${targetAgreeCount}명)` : hasAgreed ? '이미 동의했습니다' : '동의합니다'}
+                                        </button>
+                                        {canMarkMeetingIntro && !isTargetReached && (
+                                            <button
+                                                type="button"
+                                                onClick={() => togglePetitionMeetingIntro(petition.id, !petition.introducedInMeeting)}
+                                                className={`px-4 py-3 rounded-xl font-bold text-sm transition-colors shrink-0 border ${
+                                                    petition.introducedInMeeting
+                                                        ? 'bg-indigo-600 text-white border-indigo-600 hover:bg-indigo-700'
+                                                        : 'bg-indigo-50 text-indigo-700 border-indigo-200 hover:bg-indigo-100'
+                                                }`}
+                                            >
+                                                {petition.introducedInMeeting ? '✓ 회의 소개 해제' : '🗣️ 회의 소개'}
+                                            </button>
+                                        )}
+                                    </div>
                                 </div>
                             )})
                         )}

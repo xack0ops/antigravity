@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { ChevronDown, ChevronUp, AlertTriangle, CheckCircle2, ClipboardList, TrendingUp } from 'lucide-react';
+import { ChevronDown, ChevronUp, AlertTriangle, CheckCircle2, ClipboardList, TrendingUp, Trash2 } from 'lucide-react';
 import { useAppContext } from '../../context/AppContext';
 import { getReportableMinistries } from '../../utils/leaders';
 
@@ -19,9 +19,27 @@ const formatTime = (iso) => {
 };
 
 const DailyReportsAdmin = () => {
-  const { ministries, ministerReports, dailyReports } = useAppContext();
+  const { ministries, ministerReports, dailyReports, deleteDailyReportByDate } = useAppContext();
   const reportableMinistries = useMemo(() => getReportableMinistries(ministries), [ministries]);
   const [expandedDate, setExpandedDate] = useState(null);
+  const [deletingDate, setDeletingDate] = useState(null);
+
+  const handleDeleteDate = async (e, date) => {
+    e.stopPropagation();
+    if (!window.confirm(`${date} 날짜의 일일 보고서(대통령 보고서 및 해당 날짜 부서별 장관 보고)를 모두 삭제하시겠습니까?\n삭제 후에는 복구할 수 없습니다.`)) {
+      return;
+    }
+    setDeletingDate(date);
+    try {
+      await deleteDailyReportByDate(date);
+      if (expandedDate === date) setExpandedDate(null);
+    } catch (err) {
+      console.error(err);
+      alert('보고서 삭제 중 오류가 발생했습니다.');
+    } finally {
+      setDeletingDate(null);
+    }
+  };
 
   // 날짜별로 daily_reports + minister_reports 통합 (늦게 제출/수정된 장관 보고도 항상 최신으로 반영)
   const reportsByDate = useMemo(() => {
@@ -193,6 +211,16 @@ const DailyReportsAdmin = () => {
                       {entry.daily?.submittedAt && (
                         <span className="text-xs hidden sm:inline">제출 {formatTime(entry.daily.submittedAt)}</span>
                       )}
+                      <span
+                        role="button"
+                        tabIndex={0}
+                        onClick={(e) => handleDeleteDate(e, entry.date)}
+                        onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') handleDeleteDate(e, entry.date); }}
+                        title="이 날짜 보고서 삭제"
+                        className={`p-1.5 rounded-lg text-gray-400 hover:text-rose-600 hover:bg-rose-50 transition-colors ${deletingDate === entry.date ? 'opacity-40 pointer-events-none' : ''}`}
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </span>
                       {isOpen ? <ChevronUp className="w-5 h-5" /> : <ChevronDown className="w-5 h-5" />}
                     </div>
                   </button>

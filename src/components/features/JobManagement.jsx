@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { getReportableMinistries } from '../../utils/leaders';
 import { useAppContext } from '../../context/AppContext';
 import { Plus, Edit2, Trash2, Building, Shield, ClipboardList, Info, ChevronDown, ChevronUp, BookOpen, Users, CheckCircle2, FileSpreadsheet, Copy, Download, ExternalLink, Check, X } from 'lucide-react';
 
@@ -9,8 +10,9 @@ const JobManagement = () => {
     addMinistry, updateMinistry, deleteMinistry, 
     addRole, updateRole, deleteRole, 
     adminAddTask, updateTask, deleteTask,
-    syncRoles, batchAssignMinistries
+    syncRoles, batchAssignMinistries, handovers
   } = useAppContext();
+  const [showHandoverSummary, setShowHandoverSummary] = useState(false);
 
   const [activeTab, setActiveTab] = useState('organization'); // 'organization' | 'assignment' | 'history'
 
@@ -982,6 +984,54 @@ const JobManagement = () => {
                         <button onClick={handleSaveAssignments} className="text-xs font-bold bg-indigo-600 text-white hover:bg-indigo-700 px-4 py-1.5 rounded-lg shadow-sm transition-all flex items-center gap-1.5 whitespace-nowrap"><CheckCircle2 className="w-3.5 h-3.5" /> 배정 확정 및 저장</button>
                     </div>
                 </div>
+
+                {/* 직업 교체 시 부서별 인수인계 3줄 현황 (참고용 · 교체 절차 방해 없음) */}
+                {(() => {
+                    const targetMinistries = getReportableMinistries(ministries);
+                    const writtenCount = targetMinistries.filter(m => handovers.some(h => h.ministryId === m.id)).length;
+                    return (
+                        <div className="bg-sky-50/70 border border-sky-200 rounded-xl px-4 py-2.5 mb-6">
+                            <div className="flex items-center justify-between gap-2 flex-wrap">
+                                <span className="text-xs font-bold text-sky-900">
+                                    🤝 부서별 인수인계 3줄 현황: <strong>{writtenCount}/{targetMinistries.length}</strong>개 부서 작성됨
+                                </span>
+                                <button
+                                    type="button"
+                                    onClick={() => setShowHandoverSummary(v => !v)}
+                                    className="text-xs font-bold text-sky-700 hover:underline"
+                                >
+                                    {showHandoverSummary ? '접기 ▲' : '내용 확인 ▼'}
+                                </button>
+                            </div>
+                            {showHandoverSummary && (
+                                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5 mt-3">
+                                    {targetMinistries.map(m => {
+                                        const h = handovers.find(x => x.ministryId === m.id);
+                                        return (
+                                            <div key={m.id} className="bg-white rounded-lg p-3 border border-sky-100 text-xs space-y-1">
+                                                <div className="flex items-center justify-between">
+                                                    <span className={`font-bold px-2 py-0.5 rounded-full border ${m.color}`}>{m.name}</span>
+                                                    <span className="text-[11px] text-gray-400">
+                                                        {h ? `${h.writtenByName}${h.confirmedByName ? ` → ${h.confirmedByName} 확인` : ' (미확인)'}` : '미작성'}
+                                                    </span>
+                                                </div>
+                                                {h ? (
+                                                    <div className="text-gray-600 space-y-0.5 pt-1">
+                                                        <p>• 진행: {h.inProgress || '-'}</p>
+                                                        <p>• 주의: {h.cautions || '-'}</p>
+                                                        <p>• 다음: {h.nextTodo || '-'}</p>
+                                                    </div>
+                                                ) : (
+                                                    <p className="text-gray-400 italic">전임 장관 인수인계 대기 중</p>
+                                                )}
+                                            </div>
+                                        );
+                                    })}
+                                </div>
+                            )}
+                        </div>
+                    );
+                })()}
 
                 {/* Student List */}
                 <div className="bg-white rounded-2xl border border-gray-200 shadow-sm overflow-hidden flex-1 flex flex-col">

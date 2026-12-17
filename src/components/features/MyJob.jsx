@@ -9,6 +9,7 @@ import BudgetManager from './BudgetManager';
 import BoardGameManager from './BoardGameManager';
 import MinisterReportModal from './MinisterReportModal';
 import PresidentReportModal from './PresidentReportModal';
+import HandoverCard from './HandoverCard';
 import { getReportDateString } from '../../utils/dateUtils';
 import { isTaskAssignedToUser, isTaskVisibleToday, getMinisterMinistry, isPresident, getReportableMinistries } from '../../utils/leaders';
 
@@ -126,6 +127,11 @@ const MyJob = ({ onNavigate }) => {
 
     return (
         <div className="space-y-6 animate-in fade-in slide-in-from-bottom-4 duration-500">
+            {/* 장관 전용 인수인계 3줄 (새 장관에게 미확인 인수인계가 먼저 보임) */}
+            {ministerMinistry && (
+                <HandoverCard ministry={ministerMinistry} />
+            )}
+
             {/* 장관 / 대통령 일일 보고 배너 (해당 직책자에게만 표시) */}
             {ministerMinistry && (
                 <div className={`p-5 rounded-2xl border-2 shadow-sm flex flex-col sm:flex-row items-center justify-between gap-4 ${todayMinisterSubmitted ? 'bg-emerald-50 border-emerald-200' : 'bg-amber-50 border-amber-300'}`}>

@@ -261,7 +261,7 @@ const StatusPipeline = ({ currentStatus }) => (
 // MAIN COMPONENT
 // ========================
 const JudicialSystem = () => {
-    const { users, incidents, addIncident, updateIncident, deleteIncident, currentUser, roles, addScoreTransaction, addFineRecord, laws, addLaw, updateLaw, deleteLaw } = useAppContext();
+    const { users, incidents, addIncident, updateIncident, deleteIncident, currentUser, roles, addScoreTransaction, addFineRecord, fineRecords, fineConfig, laws, addLaw, updateLaw, deleteLaw } = useAppContext();
     const { exportToSheets, isExporting, exportedUrl, setExportedUrl } = useGoogleSheetsExport();
 
     // Role & Authority
@@ -293,7 +293,7 @@ const JudicialSystem = () => {
     });
 
     // Verdict Form State
-    const [verdictData, setVerdictData] = useState({ content: '', outcome: '경고', penaltyType: 'deduct', penaltyAmount: '', selectedLawIds: [] });
+    const [verdictData, setVerdictData] = useState({ content: '', outcome: '경고', penaltyType: 'deduct', penaltyAmount: '', selectedLawIds: [], precedentDiffReason: '' });
 
     // Law Form State (63법전)
     const [isLawFormOpen, setIsLawFormOpen] = useState(false);
@@ -386,6 +386,67 @@ const JudicialSystem = () => {
     }, [incidents, users]);
 
     // ========================
+    // PRECEDENTS & FINE CAP WARNINGS (판례 참고 / 벌금 상한 경고)
+    // ========================
+    const categoryPrecedents = useMemo(() => {
+        if (!verdictTarget) return [];
+        return incidents
+            .filter(inc => inc.id !== verdictTarget.id && inc.category === verdictTarget.category && inc.verdict?.outcome)
+            .slice(0, 5);
+    }, [incidents, verdictTarget]);
+
+    const fineCapWarnings = useMemo(() => {
+        if (!verdictTarget || verdictData.outcome !== '벌금') return [];
+        const amount = parseInt(verdictData.penaltyAmount, 10);
+        if (isNaN(amount) || amount <= 0) return [];
+        const warnings = [];
+        if (fineConfig?.perIncidentCap && amount > fineConfig.perIncidentCap) {
+            warnings.push(`사건별 상한(${fineConfig.perIncidentCap.toLocaleString()}원)을 초과합니다.`);
+        }
+        if (fineConfig?.monthlyCap) {
+            const monthPrefix = getLocalDateString(new Date()).slice(0, 7); // YYYY-MM
+            const targets = verdictTarget.perpetrators?.length > 0 ? verdictTarget.perpetrators : (verdictTarget.studentIds || []);
+            const exceededCount = targets.filter(tid => {
+                const monthlySum = (fineRecords || [])
+                    .filter(f => f.userId === tid && f.status !== 'substituted' && (f.timestamp || '').startsWith(monthPrefix))
+                    .reduce((sum, f) => sum + (Number(f.amount) || 0), 0);
+                return (monthlySum + amount) > fineConfig.monthlyCap;
+            }).length;
+            if (exceededCount > 0) {
+                warnings.push(`이번 달 벌금 상한(${fineConfig.monthlyCap.toLocaleString()}원)을 넘는 대상이 있습니다.`);
+            }
+        }
+        return warnings;
+    }, [verdictTarget, verdictData.outcome, verdictData.penaltyAmount, fineConfig, fineRecords]);
+
+    // ========================
+    // DUPLICATE INCIDENT WARNING (경고만 표시, 접수를 막지 않음)
+    // ========================
+    const similarIncidents = useMemo(() => {
+        const selectedIds = [...new Set([...formData.victims, ...formData.perpetrators, ...formData.related])];
+        if (selectedIds.length === 0) return [];
+        const inputWords = (formData.content || '')
+            .replace(/[^\w가-힣\s]/g, ' ')
+            .split(/\s+/)
+            .filter(w => w.length >= 2);
+
+        return incidents
+            .filter(inc => {
+                if (inc.status === 'rejected') return false;
+                if (inc.category !== formData.category) return false;
+                const incIds = inc.studentIds || [inc.studentId].filter(Boolean);
+                const hasSameStudent = selectedIds.some(id => incIds.includes(id));
+                if (!hasSameStudent) return false;
+
+                if (inc.date && formData.date && inc.date === formData.date) return true;
+                if (inputWords.length === 0) return false;
+                const incContent = inc.content || '';
+                return inputWords.some(w => incContent.includes(w));
+            })
+            .slice(0, 2);
+    }, [incidents, formData.victims, formData.perpetrators, formData.related, formData.category, formData.content, formData.date]);
+
+    // ========================
     // HANDLERS
     // ========================
     const handleSubmit = async (e) => {
@@ -469,7 +530,8 @@ const JudicialSystem = () => {
             outcome: incident.verdict?.outcome || '경고',
             penaltyType: incident.verdict?.penaltyType || 'deduct',
             penaltyAmount: incident.verdict?.penaltyAmount ? Math.abs(incident.verdict.penaltyAmount) : '',
-            selectedLawIds: incident.verdict?.selectedLawIds || []
+            selectedLawIds: incident.verdict?.selectedLawIds || [],
+            precedentDiffReason: incident.verdict?.precedentDiffReason || ''
         });
         setIsVerdictOpen(true);
     };
@@ -582,6 +644,7 @@ const JudicialSystem = () => {
                 penaltyType: verdictData.penaltyType,
                 penaltyAmount: finalPenaltyAmount,
                 selectedLawIds: verdictData.selectedLawIds || [],
+                ...(verdictData.precedentDiffReason?.trim() ? { precedentDiffReason: verdictData.precedentDiffReason.trim() } : {}),
                 judgeId: currentUser.id,
                 judgeName: currentUser.name,
                 date: getLocalDateString(new Date())
@@ -753,16 +816,22 @@ const JudicialSystem = () => {
                         <div className="space-y-3">
                             {stats.byCategory.map(c => {
                                 const maxCount = Math.max(...stats.byCategory.map(x => x.count), 1);
+                                const isFrequent = c.count >= 3 || (maxCount >= 2 && c.count === maxCount);
                                 return (
-                                    <div key={c.id} className="flex items-center gap-3">
-                                        <span className="w-24 text-sm font-medium text-gray-600 shrink-0">{c.emoji} {c.label}</span>
+                                    <div key={c.id} className={`flex items-center gap-3 p-2 rounded-xl transition-colors ${isFrequent ? 'bg-amber-50 border border-amber-200' : ''}`}>
+                                        <span className="w-28 text-sm font-medium text-gray-700 shrink-0">{c.emoji} {c.label}</span>
                                         <div className="flex-1 bg-gray-100 rounded-full h-6 relative overflow-hidden">
                                             <div
-                                                className="h-full bg-gradient-to-r from-slate-600 to-slate-800 rounded-full transition-all duration-700"
+                                                className={`h-full rounded-full transition-all duration-700 ${isFrequent ? 'bg-gradient-to-r from-amber-500 to-rose-500' : 'bg-gradient-to-r from-slate-600 to-slate-800'}`}
                                                 style={{ width: `${(c.count / maxCount) * 100}%` }}
                                             />
-                                            <span className="absolute right-2 top-1/2 -translate-y-1/2 text-xs font-bold text-gray-500">{c.count}</span>
+                                            <span className="absolute right-2 top-1/2 -translate-y-1/2 text-xs font-bold text-gray-600">{c.count}</span>
                                         </div>
+                                        {isFrequent && (
+                                            <span className="text-[11px] font-black px-2 py-0.5 rounded-full bg-amber-500 text-white whitespace-nowrap shrink-0">
+                                                🗣️ 회의 안건 추천
+                                            </span>
+                                        )}
                                     </div>
                                 );
                             })}
@@ -1329,6 +1398,23 @@ const JudicialSystem = () => {
                                 </div>
                             )}
 
+                            {/* 중복 사건 경고 (무시하고 그대로 접수 가능) */}
+                            {similarIncidents.length > 0 && (
+                                <div className="p-3.5 rounded-xl bg-amber-50 border border-amber-300 text-amber-900 space-y-1.5">
+                                    <p className="text-xs font-black flex items-center gap-1.5">
+                                        <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0" />
+                                        비슷한 사건이 이미 접수되어 있습니다 (다른 사건이면 그대로 접수하세요)
+                                    </p>
+                                    <ul className="space-y-1 text-xs text-amber-800">
+                                        {similarIncidents.map(inc => (
+                                            <li key={inc.id} className="truncate">
+                                                • [{inc.date || '날짜 미상'}] {(inc.content || '').slice(0, 45)} ({STATUS_LABELS[inc.status] || inc.status})
+                                            </li>
+                                        ))}
+                                    </ul>
+                                </div>
+                            )}
+
                             {/* Buttons */}
                             <div className="grid grid-cols-2 gap-3 pt-2">
                                 <button type="button" onClick={closeForm} className="py-3 rounded-xl font-bold border border-gray-200 text-gray-500 hover:bg-gray-50 transition-colors">취소</button>
@@ -1355,6 +1441,37 @@ const JudicialSystem = () => {
                         </p>
 
                         <div className="space-y-5">
+                            {/* 같은 카테고리 지난 판례 (참고 — 학생 이름 비공개) */}
+                            <div className="bg-slate-50 border border-slate-200 rounded-xl p-3.5 space-y-2">
+                                <p className="text-xs font-black text-slate-700">
+                                    📚 같은 카테고리({CATEGORY_LABELS[verdictTarget.category] || '기타'}) 지난 판례 참고
+                                </p>
+                                {categoryPrecedents.length === 0 ? (
+                                    <p className="text-xs text-slate-400">이 카테고리의 이전 판례가 아직 없습니다.</p>
+                                ) : (
+                                    <div className="space-y-1.5 max-h-32 overflow-y-auto pr-1">
+                                        {categoryPrecedents.map(p => {
+                                            const lawNames = (p.verdict?.selectedLawIds || [])
+                                                .map(lid => laws.find(l => l.id === lid))
+                                                .filter(Boolean)
+                                                .map(l => `제${l.order}조 ${l.name}`)
+                                                .join(', ');
+                                            const amt = p.verdict?.penaltyAmount ? ` (${Math.abs(p.verdict.penaltyAmount)})` : '';
+                                            return (
+                                                <div key={p.id} className="bg-white rounded-lg px-3 py-2 border border-slate-100 text-xs flex flex-wrap items-center justify-between gap-1">
+                                                    <span className="text-slate-600 font-medium">
+                                                        [{CATEGORY_LABELS[p.category] || '기타'}] {lawNames || '직접 판결'}
+                                                    </span>
+                                                    <span className="font-black text-purple-700 bg-purple-50 px-2 py-0.5 rounded-full">
+                                                        {p.verdict.outcome}{amt}
+                                                    </span>
+                                                </div>
+                                            );
+                                        })}
+                                    </div>
+                                )}
+                            </div>
+
                             {/* 위반 법 선택 (63법전 연계) */}
                             {laws.length > 0 && (
                                 <div>
@@ -1438,7 +1555,28 @@ const JudicialSystem = () => {
                                             value={verdictData.penaltyAmount}
                                             onChange={e => setVerdictData({ ...verdictData, penaltyAmount: e.target.value })}
                                         />
+                                        {fineCapWarnings.length > 0 && (
+                                            <div className="mt-2 p-2.5 rounded-xl bg-amber-50 border border-amber-300 text-xs text-amber-900 space-y-1">
+                                                {fineCapWarnings.map((w, i) => (
+                                                    <p key={i} className="font-bold">⚠️ {w}</p>
+                                                ))}
+                                                <p className="text-[11px] text-amber-700">경고만 표시되며 선생님·재판부 판단으로 그대로 확정할 수 있습니다.</p>
+                                            </div>
+                                        )}
                                     </div>
+                                </div>
+                            )}
+                            {categoryPrecedents.length > 0 && (
+                                <div>
+                                    <label className="block text-xs font-bold text-gray-500 mb-1">판례와 다른 이유 (판례와 다를 때만 한 줄 입력)</label>
+                                    <input
+                                        type="text"
+                                        placeholder="예: 초범이고 즉시 사과해 경고로 조정함"
+                                        maxLength={120}
+                                        className="w-full px-3 py-2 rounded-xl border border-gray-200 text-sm outline-none focus:border-purple-500"
+                                        value={verdictData.precedentDiffReason}
+                                        onChange={e => setVerdictData({ ...verdictData, precedentDiffReason: e.target.value })}
+                                    />
                                 </div>
                             )}
                             <div className="grid grid-cols-2 gap-3 pt-2">

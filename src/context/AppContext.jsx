@@ -43,6 +43,9 @@ export const AppProvider = ({ children }) => {
   const [jobAppConfig, setJobAppConfig] = useState({ active: false, title: '' });
   const [ministerReports, setMinisterReports] = useState([]);
   const [dailyReports, setDailyReports] = useState([]);
+  const [fineConfig, setFineConfig] = useState({ perIncidentCap: null, monthlyCap: null });
+  const [handovers, setHandovers] = useState([]);
+  const [meetingDecisions, setMeetingDecisions] = useState([]);
   const [currentUser, setCurrentUser] = useState(null);
   const [originalAdminId, setOriginalAdminId] = useState(null);
   const [currentTimetable, setCurrentTimetable] = useState({ periods: Array(6).fill('') });
@@ -244,6 +247,32 @@ export const AppProvider = ({ children }) => {
         }
     );
 
+    // Listen to Fine Cap Config (교사 설정 벌금 상한 — 하드코딩 없음)
+    const unsubFineConfig = onSnapshot(doc(db, 'settings', 'fineConfig'), (docSnap) => {
+        if (docSnap.exists()) {
+            const d = docSnap.data();
+            setFineConfig({
+                perIncidentCap: d.perIncidentCap ?? null,
+                monthlyCap: d.monthlyCap ?? null,
+            });
+        } else {
+            setFineConfig({ perIncidentCap: null, monthlyCap: null });
+        }
+    });
+
+    // Listen to Department Handovers (부서별 인수인계 3줄)
+    const unsubHandovers = onSnapshot(collection(db, 'handovers'), (snapshot) => {
+        setHandovers(snapshot.docs.map(d => ({ id: d.id, ...d.data() })));
+    });
+
+    // Listen to Friday Meeting Decisions (정기회의 결정 추적)
+    const unsubMeetingDecisions = onSnapshot(
+        query(collection(db, 'meeting_decisions'), orderBy('createdAt', 'desc')),
+        (snapshot) => {
+            setMeetingDecisions(snapshot.docs.map(d => ({ id: d.id, ...d.data() })));
+        }
+    );
+
     // One-time Firestore migration: clean up deprecated tasks, update t_audit_1, sync built-in role duties
     // settings/migrations.taskCleanupV1 플래그로 1회만 실행하여 교사 커스텀 업무/역할 및 추후 수정 보존
     const runTaskCleanupMigrationV1 = async () => {
@@ -410,6 +439,9 @@ export const AppProvider = ({ children }) => {
       unsubJobAppConfig();
       unsubMinisterReports();
       unsubDailyReports();
+      unsubFineConfig();
+      unsubHandovers();
+      unsubMeetingDecisions();
     };
   }, []);
 
@@ -754,6 +786,64 @@ export const AppProvider = ({ children }) => {
   };
   const updateFineRecordStatus = async (id, status) => {
       await updateDoc(doc(db, 'fine_records', id), { status });
+  };
+  const updateFineRecord = async (id, data) => {
+      await updateDoc(doc(db, 'fine_records', id), data);
+  };
+  const updateFineConfig = async ({ perIncidentCap, monthlyCap }) => {
+      await setDoc(doc(db, 'settings', 'fineConfig'), {
+          perIncidentCap: perIncidentCap ? Number(perIncidentCap) : null,
+          monthlyCap: monthlyCap ? Number(monthlyCap) : null,
+          updatedAt: new Date().toISOString(),
+      }, { merge: true });
+  };
+
+  // --- 부서별 인수인계 3줄 ---
+  const saveHandover = async (ministryId, { ministryName, inProgress, cautions, nextTodo, writtenBy, writtenByName }) => {
+      await setDoc(doc(db, 'handovers', ministryId), {
+          ministryId,
+          ministryName,
+          inProgress: (inProgress || '').trim(),
+          cautions: (cautions || '').trim(),
+          nextTodo: (nextTodo || '').trim(),
+          writtenBy,
+          writtenByName,
+          writtenAt: new Date().toISOString(),
+          confirmedBy: null,
+          confirmedByName: null,
+          confirmedAt: null,
+      });
+  };
+  const confirmHandover = async (ministryId, user) => {
+      await updateDoc(doc(db, 'handovers', ministryId), {
+          confirmedBy: user.id,
+          confirmedByName: user.name,
+          confirmedAt: new Date().toISOString(),
+      });
+  };
+
+  // --- 금요일 정기회의 결정 추적 ---
+  const addMeetingDecision = async ({ decision, ministryId, ministryName, dueDate, authorId, authorName }) => {
+      await addDoc(collection(db, 'meeting_decisions'), {
+          decision: decision.trim(),
+          ministryId: ministryId || '',
+          ministryName: ministryName || '공통',
+          dueDate: dueDate || '',
+          completed: false,
+          completedAt: null,
+          authorId: authorId || '',
+          authorName: authorName || '',
+          createdAt: new Date().toISOString(),
+      });
+  };
+  const toggleMeetingDecision = async (id, completed) => {
+      await updateDoc(doc(db, 'meeting_decisions', id), {
+          completed: Boolean(completed),
+          completedAt: completed ? new Date().toISOString() : null,
+      });
+  };
+  const deleteMeetingDecision = async (id) => {
+      await deleteDoc(doc(db, 'meeting_decisions', id));
   };
 
   // Class Budget Actions
@@ -1206,12 +1296,25 @@ export const AppProvider = ({ children }) => {
     return payload;
   };
 
+  // 교사 전용: 특정 날짜의 일일 보고서(대통령 보고서 + 해당 날짜 모든 장관 보고) 삭제
+  const deleteDailyReportByDate = async (date) => {
+    if (!date) return;
+    const batch = writeBatch(db);
+    batch.delete(doc(db, 'daily_reports', date));
+    ministerReports
+      .filter(r => r.date === date)
+      .forEach(r => {
+        batch.delete(doc(db, 'minister_reports', r.id));
+      });
+    await batch.commit();
+  };
+
   return (
     <AppContext.Provider value={{
       users, roles, ministries, tasks, wikiEntries, incidents, teacherMessages, laws,
       scoreTransactions, scoreShop, fineRecords, classBudget, budgetTransactions, marketPosts,
       boardGames, boardGameRentals, jobApplications, jobAppConfig,
-      ministerReports, dailyReports, submitMinisterReport, submitDailyReport,
+      ministerReports, dailyReports, submitMinisterReport, submitDailyReport, deleteDailyReportByDate,
       currentUser, originalAdminId,
       loading,
       login, logout, impersonateUser, stopImpersonating,
@@ -1225,7 +1328,9 @@ export const AppProvider = ({ children }) => {
       addTeacherMessage, deleteTeacherMessage,
       addScoreTransaction, deleteScoreTransaction,
       addScoreShopItem, updateScoreShopItem, deleteScoreShopItem,
-      addFineRecord, updateFineRecordStatus,
+      addFineRecord, updateFineRecordStatus, updateFineRecord, fineConfig, updateFineConfig,
+      handovers, saveHandover, confirmHandover,
+      meetingDecisions, addMeetingDecision, toggleMeetingDecision, deleteMeetingDecision,
       updateClassBudget, addBudgetTransaction, deleteBudgetTransaction,
       addMarketPost, updateMarketPostStatus, deleteMarketPost, joinMarketPost, leaveMarketPost,
       addLaw, updateLaw, deleteLaw,

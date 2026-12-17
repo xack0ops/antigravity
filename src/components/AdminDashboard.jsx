@@ -27,7 +27,27 @@ const AdminDashboard = () => {
   const hasTodayHelpRequest =
     dailyReports.some(r => r.date === todayReportDate && r.hasHelpRequest) ||
     ministerReports.some(r => r.date === todayReportDate && r.needsHelp);
-  const [activeTab, setActiveTab] = useState('management'); // 'management', 'tools', 'judicial', 'messages'
+  const [activeTab, setActiveTab] = useState('management'); // 'management', 'tools', 'judicial', 'messages', 'reports'
+  const [messageSubTab, setMessageSubTab] = useState('inbox'); // 'inbox' | 'sent'
+  const [readMessageIds, setReadMessageIds] = useState(() => {
+    try {
+      return JSON.parse(localStorage.getItem('admin_read_teacher_msgs') || '[]');
+    } catch { return []; }
+  });
+  const markMessageRead = useCallback((id) => {
+    setReadMessageIds(prev => {
+      if (prev.includes(id)) return prev;
+      const next = [...prev, id];
+      try { localStorage.setItem('admin_read_teacher_msgs', JSON.stringify(next)); } catch {}
+      return next;
+    });
+  }, []);
+  const markAllMessagesRead = useCallback(() => {
+    const allIds = teacherMessages.map(m => m.id);
+    setReadMessageIds(allIds);
+    try { localStorage.setItem('admin_read_teacher_msgs', JSON.stringify(allIds)); } catch {}
+  }, [teacherMessages]);
+  const unreadMessageCount = teacherMessages.filter(m => !readMessageIds.includes(m.id)).length;
   const [activeTool, setActiveTool] = useState(null); // 'timetable', etc.
   const [showAdminManual, setShowAdminManual] = useState(false);
   const [assignmentTab, setAssignmentTab] = useState('life_note'); // 'life_note' or 'assignment'
@@ -215,7 +235,7 @@ const AdminDashboard = () => {
               <div className="flex items-center justify-center gap-2">
                 <BellRing size={18} />
                 학생 전달 메시지
-                {teacherMessages.length > 0 && <span className="bg-amber-500 text-white text-[10px] font-bold rounded-full w-5 h-5 flex items-center justify-center">{teacherMessages.length}</span>}
+                {unreadMessageCount > 0 && <span className="bg-amber-500 text-white text-[10px] font-bold rounded-full min-w-[20px] h-5 px-1 flex items-center justify-center">{unreadMessageCount}</span>}
               </div>
             </button>
             <button
@@ -667,14 +687,63 @@ const AdminDashboard = () => {
                 <DailyReportsAdmin />
             )}
             {activeTab === 'messages' && (
-                <div className="space-y-8">
-                    <AdminMessageComposer
-                        students={students}
-                        onSend={addStudentNotice}
-                        sentNotices={studentNotices}
-                        onDeleteNotice={deleteStudentNotice}
-                    />
-                    <MessagesInbox messages={teacherMessages} onDelete={deleteTeacherMessage} />
+                <div className="space-y-6">
+                    {/* 메시지함 서브 탭: 받은 메시지 우선 */}
+                    <div className="max-w-4xl mx-auto flex gap-2 bg-white p-1.5 rounded-2xl shadow-sm border border-gray-100">
+                        <button
+                            onClick={() => setMessageSubTab('inbox')}
+                            className={`flex-1 py-2.5 px-4 rounded-xl text-sm font-bold flex items-center justify-center gap-2 transition-all ${
+                                messageSubTab === 'inbox'
+                                    ? 'bg-amber-500 text-white shadow-sm'
+                                    : 'text-gray-500 hover:bg-gray-50'
+                            }`}
+                        >
+                            📥 받은 메시지
+                            {unreadMessageCount > 0 && (
+                                <span className={`text-[11px] font-black px-2 py-0.5 rounded-full ${
+                                    messageSubTab === 'inbox' ? 'bg-white text-amber-600' : 'bg-amber-500 text-white'
+                                }`}>
+                                    안읽음 {unreadMessageCount}
+                                </span>
+                            )}
+                        </button>
+                        <button
+                            onClick={() => setMessageSubTab('sent')}
+                            className={`flex-1 py-2.5 px-4 rounded-xl text-sm font-bold flex items-center justify-center gap-2 transition-all ${
+                                messageSubTab === 'sent'
+                                    ? 'bg-purple-600 text-white shadow-sm'
+                                    : 'text-gray-500 hover:bg-gray-50'
+                            }`}
+                        >
+                            📤 보낸 내역 / 작성
+                            {studentNotices.length > 0 && (
+                                <span className={`text-[11px] font-bold px-2 py-0.5 rounded-full ${
+                                    messageSubTab === 'sent' ? 'bg-white/20 text-white' : 'bg-gray-100 text-gray-500'
+                                }`}>
+                                    {studentNotices.length}
+                                </span>
+                            )}
+                        </button>
+                    </div>
+
+                    {messageSubTab === 'inbox' ? (
+                        <MessagesInbox
+                            messages={teacherMessages}
+                            onDelete={deleteTeacherMessage}
+                            readMessageIds={readMessageIds}
+                            onMarkRead={markMessageRead}
+                            onMarkAllRead={markAllMessagesRead}
+                        />
+                    ) : (
+                        <div className="max-w-4xl mx-auto">
+                            <AdminMessageComposer
+                                students={students}
+                                onSend={addStudentNotice}
+                                sentNotices={studentNotices}
+                                onDeleteNotice={deleteStudentNotice}
+                            />
+                        </div>
+                    )}
                 </div>
             )}
           </div>
@@ -835,7 +904,8 @@ const AdminMessageComposer = ({ students, onSend, sentNotices, onDeleteNotice })
 // =====================
 // MESSAGES INBOX COMPONENT
 // =====================
-const MessagesInbox = ({ messages, onDelete }) => {
+const MessagesInbox = ({ messages, onDelete, readMessageIds = [], onMarkRead, onMarkAllRead }) => {
+    const unreadCount = messages.filter(m => !readMessageIds.includes(m.id)).length;
 
     const [isExporting, setIsExporting] = useState(false);
     const [exportedUrl, setExportedUrl] = useState(null);
@@ -923,10 +993,18 @@ const MessagesInbox = ({ messages, onDelete }) => {
                         <p className="text-sm text-gray-500">학생들이 선생님께 꼭 전달하고 싶은 내용을 모아서 보여줍니다.</p>
                     </div>
                 </div>
-                <button onClick={exportToSheets} disabled={isExporting}
-                    className="flex items-center gap-2 bg-emerald-600 text-white px-4 py-2 rounded-xl font-bold text-sm hover:bg-emerald-700 disabled:opacity-50 transition-colors shadow-sm">
-                    {isExporting ? <><Loader2 className="w-4 h-4 animate-spin" /> 내보내는 중...</> : <><Sheet className="w-4 h-4" /> 구글 시트</>}
-                </button>
+                <div className="flex items-center gap-2">
+                    {unreadCount > 0 && onMarkAllRead && (
+                        <button onClick={onMarkAllRead}
+                            className="bg-amber-50 text-amber-700 border border-amber-200 px-3 py-2 rounded-xl font-bold text-xs hover:bg-amber-100 transition-colors">
+                            모두 읽음 ({unreadCount})
+                        </button>
+                    )}
+                    <button onClick={exportToSheets} disabled={isExporting}
+                        className="flex items-center gap-2 bg-emerald-600 text-white px-4 py-2 rounded-xl font-bold text-sm hover:bg-emerald-700 disabled:opacity-50 transition-colors shadow-sm">
+                        {isExporting ? <><Loader2 className="w-4 h-4 animate-spin" /> 내보내는 중...</> : <><Sheet className="w-4 h-4" /> 구글 시트</>}
+                    </button>
+                </div>
             </div>
 
             {exportedUrl && (
@@ -953,11 +1031,15 @@ const MessagesInbox = ({ messages, onDelete }) => {
                 </div>
             ) : (
                 <div className="space-y-3">
-                    {messages.map((msg) => (
-                        <div key={msg.id} className="bg-white rounded-2xl p-5 shadow-sm border border-amber-100 hover:border-amber-300 transition-all">
+                    {messages.map((msg) => {
+                        const isUnread = !readMessageIds.includes(msg.id);
+                        return (
+                        <div key={msg.id} onClick={() => isUnread && onMarkRead && onMarkRead(msg.id)}
+                            className={`bg-white rounded-2xl p-5 shadow-sm border transition-all ${isUnread ? 'border-amber-400 ring-2 ring-amber-100 cursor-pointer' : 'border-amber-100 hover:border-amber-300'}`}>
                             <div className="flex items-start justify-between gap-3">
                                 <div className="flex-1">
-                                    <div className="flex items-center gap-2 mb-2">
+                                    <div className="flex items-center gap-2 mb-2 flex-wrap">
+                                        {isUnread && <span className="text-[10px] font-black bg-amber-500 text-white px-2 py-0.5 rounded-full">NEW</span>}
                                         <div className="w-7 h-7 bg-amber-100 rounded-full flex items-center justify-center text-xs font-bold text-amber-700">
                                             {msg.authorName?.[0] || '?'}
                                         </div>
@@ -967,13 +1049,14 @@ const MessagesInbox = ({ messages, onDelete }) => {
                                     </div>
                                     <p className="text-gray-700 leading-relaxed whitespace-pre-wrap">{msg.content}</p>
                                 </div>
-                                <button onClick={() => { if (window.confirm('이 메시지를 삭제하시겠습니까?')) onDelete(msg.id); }}
+                                <button onClick={(e) => { e.stopPropagation(); if (window.confirm('이 메시지를 삭제하시겠습니까?')) onDelete(msg.id); }}
                                     className="p-2 text-gray-300 hover:text-red-400 hover:bg-red-50 rounded-lg transition-colors flex-shrink-0">
                                     <Trash2 className="w-4 h-4" />
                                 </button>
                             </div>
                         </div>
-                    ))}
+                        );
+                    })}
                 </div>
             )}
         </div>

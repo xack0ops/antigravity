@@ -74,6 +74,13 @@ export const deletePetition = async (petitionId) => {
     await deleteDoc(petitionRef);
 };
 
+export const togglePetitionMeetingIntro = async (petitionId, introduced) => {
+    const petitionRef = doc(db, 'petitions', petitionId);
+    await updateDoc(petitionRef, {
+        introducedInMeeting: Boolean(introduced),
+    });
+};
+
 // 1-A. Surveys
 export const addSurvey = async (title, description, options, author, ministryName) => {
     const surveyOptions = options.map(opt => ({ text: opt, votes: 0 }));

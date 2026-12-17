@@ -166,7 +166,7 @@ const SECTIONS = [
       },
       { 
         icon: '👍', title: '친구 청원에 동의하기', desc: '좋은 의견이라고 생각되면 동의 버튼을 누르세요.',
-        details: ['의견에 찬성한다면 [동의합니다]를 누릅니다.', '동의자 수가 10명을 돌파하면 공식 국무회의 안건으로 상정됩니다!'],
+        details: ['의견에 찬성한다면 [동의합니다]를 누릅니다.', '전체 학생의 1/3 이상이 동의하면 공식 국무회의 안건으로 상정됩니다!'],
         actionBox: { label: '찬성 표현', buttonName: '👍 동의합니다 (5명)', color: 'bg-green-50 text-green-700' }
       },
       { 
@@ -435,7 +435,7 @@ const UserManual = ({ onClose }) => {
                       {[
                         { step: '1', label: '청원 작성', icon: '✍️', color: 'bg-blue-500' },
                         { step: '→', label: '', icon: null, color: '' },
-                        { step: '2', label: '동의 10명', icon: '👍', color: 'bg-orange-500' },
+                        { step: '2', label: '동의 1/3 이상', icon: '👍', color: 'bg-orange-500' },
                         { step: '→', label: '', icon: null, color: '' },
                         { step: '3', label: '국회 안건', icon: '🏛️', color: 'bg-red-500' },
                         { step: '→', label: '', icon: null, color: '' },

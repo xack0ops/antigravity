@@ -63,6 +63,14 @@ export const isPresident = (user, ministries, users) => {
     return getLeaderId(cabinet, 'president', users) === user.id;
 };
 
+// 현재 사용자가 국회의장인지 판정 (국무회의 leaders.speaker === user.id 또는 r_speaker 역할 보유)
+export const isSpeaker = (user, ministries, users) => {
+    if (!user) return false;
+    const cabinet = ministries.find(isCabinet);
+    if (cabinet && getLeaderId(cabinet, 'speaker', users) === user.id) return true;
+    return Boolean(user.roleIds?.includes('r_speaker'));
+};
+
 // 장관 보고 대상 5개 부서 (국무회의 제외)
 export const getReportableMinistries = (ministries) => ministries.filter(m => !isCabinet(m));
 
