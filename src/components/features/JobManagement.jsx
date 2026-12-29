@@ -719,7 +719,7 @@ const JobManagement = () => {
                                                         className="w-full px-2 py-1.5 text-sm border rounded outline-none bg-white font-medium text-gray-700"
                                                     >
                                                         <option value="">실행 링크 없음</option>
-                                                        <option value="open_petition">🏛️ 국무회의 탭 열기</option>
+                                                        <option value="open_petition">🏛️ 국회 탭 열기</option>
                                                         <option value="open_judicial">⚖️ 재판소 탭 열기</option>
                                                         <option value="open_wiki">🔍 물어보살 탭 열기</option>
                                                     </select>
@@ -807,7 +807,7 @@ const JobManagement = () => {
                                                     <p className="text-sm font-medium text-gray-800 break-keep leading-snug">{task.text}</p>
                                                     {task.action && (
                                                         <span className="inline-block mt-1 text-[10px] font-bold px-1.5 py-0.5 rounded bg-indigo-100 text-indigo-700">
-                                                            🔗 {task.action === 'open_petition' ? '국무회의' : task.action === 'open_judicial' ? '재판소' : task.action === 'open_wiki' ? '물어보살' : task.action}
+                                                            🔗 {task.action === 'open_petition' ? '국회' : task.action === 'open_judicial' ? '재판소' : task.action === 'open_wiki' ? '물어보살' : task.action}
                                                         </span>
                                                     )}
                                                 </div>
@@ -874,7 +874,7 @@ const JobManagement = () => {
                                             className="w-full px-3 py-2 text-sm border border-gray-200 rounded-lg outline-none bg-white font-bold text-gray-700 hover:border-gray-300 transition-colors"
                                         >
                                             <option value="">링크 없음</option>
-                                            <option value="open_petition">🏛️ 국무회의 탭 열기</option>
+                                            <option value="open_petition">🏛️ 국회 탭 열기</option>
                                             <option value="open_judicial">⚖️ 재판소 탭 열기</option>
                                             <option value="open_wiki">🔍 물어보살 탭 열기</option>
                                         </select>

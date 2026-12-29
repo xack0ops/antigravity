@@ -150,7 +150,7 @@ const PetitionBoard = () => {
         <div className="space-y-6">
             <div className="flex flex-col md:flex-row justify-between items-start md:items-center bg-white p-6 rounded-2xl shadow-sm border border-gray-100 gap-4">
                 <div>
-                    <h2 className="text-2xl font-bold text-gray-800">🏛️ 국무회의 청원 게시판</h2>
+                    <h2 className="text-2xl font-bold text-gray-800">🏛️ 국회 청원 게시판</h2>
                     <p className="text-gray-500 text-sm mt-1">
                         전체 학생({studentCount}명)의 1/3 이상인 <strong className="text-indigo-600">{targetAgreeCount}명</strong>이 동의하면 정식 회의 안건이 됩니다.
                     </p>

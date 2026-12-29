@@ -23,7 +23,7 @@ const SECTIONS = [
       },
       { 
         icon: '📱', title: '하단 탭으로 이동', desc: '화면 아래 탭을 눌러 다양한 기능을 이용하세요.',
-        details: ['홈, 나의 업무, 반짝마켓, 물어보살, 국무회의, 재판소 총 6개의 탭이 있습니다.']
+        details: ['홈, 나의 업무, 반짝마켓, 물어보살, 국회, 재판소 총 6개의 탭이 있습니다.']
       },
     ]
   },
@@ -152,7 +152,7 @@ const SECTIONS = [
   {
     id: 'petition',
     icon: <ScrollText className="w-5 h-5" />,
-    title: '국무회의 탭',
+    title: '국회 탭',
     color: 'bg-red-500',
     lightColor: 'bg-red-50 border-red-200',
     textColor: 'text-red-700',
@@ -166,7 +166,7 @@ const SECTIONS = [
       },
       { 
         icon: '👍', title: '친구 청원에 동의하기', desc: '좋은 의견이라고 생각되면 동의 버튼을 누르세요.',
-        details: ['의견에 찬성한다면 [동의합니다]를 누릅니다.', '전체 학생의 1/3 이상이 동의하면 공식 국무회의 안건으로 상정됩니다!'],
+        details: ['의견에 찬성한다면 [동의합니다]를 누릅니다.', '전체 학생의 1/3 이상이 동의하면 공식 국회 안건으로 상정됩니다!'],
         actionBox: { label: '찬성 표현', buttonName: '👍 동의합니다 (5명)', color: 'bg-green-50 text-green-700' }
       },
       { 
@@ -397,7 +397,7 @@ const UserManual = ({ onClose }) => {
                       </div>
                       <div>
                         <p className="font-bold text-gray-800 text-sm">하단 탭 바</p>
-                        <p className="text-gray-500 text-xs mt-0.5">홈 | 나의 업무 | 반짝마켓 | 물어보살 | 국무회의 | 재판소</p>
+                        <p className="text-gray-500 text-xs mt-0.5">홈 | 나의 업무 | 반짝마켓 | 물어보살 | 국회 | 재판소</p>
                       </div>
                     </div>
                   </div>

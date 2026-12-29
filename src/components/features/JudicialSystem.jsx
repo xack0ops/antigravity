@@ -1,6 +1,7 @@
 import React, { useState, useMemo, useCallback, useRef } from 'react';
+import { createPortal } from 'react-dom';
 import { useAppContext } from '../../context/AppContext';
-import { Scale, Gavel, User, Calendar, MapPin, FileText, Plus, Trash2, Search, AlertCircle, CheckCircle, XCircle, Inbox, Send, Eye, EyeOff, BarChart3, HeartHandshake, ChevronDown, ChevronUp, Users, PenLine, X, Sheet, Loader2, ExternalLink, BookOpen, Edit3, ScrollText } from 'lucide-react';
+import { Scale, Gavel, User, Calendar, MapPin, FileText, Plus, Trash2, Search, AlertCircle, AlertTriangle, CheckCircle, XCircle, Inbox, Send, Eye, EyeOff, BarChart3, HeartHandshake, ChevronDown, ChevronUp, Users, PenLine, X, Sheet, Loader2, ExternalLink, BookOpen, Edit3, ScrollText } from 'lucide-react';
 import { getLocalDateString } from '../../utils/dateUtils';
 import { GOOGLE_CLIENT_ID, GOOGLE_SHEETS_SCOPE, SPREADSHEET_TITLE } from '../../googleConfig';
 import { db } from '../../firebase';
@@ -271,6 +272,7 @@ const JudicialSystem = () => {
     // State
     const [activeTab, setActiveTab] = useState(isAuthority ? 'records' : 'myrecords');
     const [isFormOpen, setIsFormOpen] = useState(false);
+    const [isSubmitting, setIsSubmitting] = useState(false);
     const [isVerdictOpen, setIsVerdictOpen] = useState(false);
     const [verdictTarget, setVerdictTarget] = useState(null);
     const [isResolutionOpen, setIsResolutionOpen] = useState(false);
@@ -451,8 +453,9 @@ const JudicialSystem = () => {
     // ========================
     const handleSubmit = async (e) => {
         e.preventDefault();
+        if (isSubmitting) return;
         const allIds = [...formData.victims, ...formData.perpetrators, ...formData.related];
-        if (allIds.length === 0 || !formData.content || !formData.place) {
+        if (allIds.length === 0 || !formData.content.trim() || !formData.place.trim()) {
             alert('관련 학생(피해자/가해자/관련자 중 최소 1명), 장소, 내용을 모두 입력해주세요.');
             return;
         }
@@ -464,31 +467,42 @@ const JudicialSystem = () => {
         const studentIds = [...new Set(allIds)];
         const studentNames = studentIds.map(getName);
 
-        await addIncident({
-            studentIds,
-            studentNames,
-            victims: formData.victims,
-            victimNames: formData.victims.map(getName),
-            perpetrators: formData.perpetrators,
-            perpetratorNames: formData.perpetrators.map(getName),
-            related: formData.related,
-            relatedNames: formData.related.map(getName),
-            date: formData.date,
-            place: formData.place,
-            content: formData.content,
-            category: formData.category,
-            isAnonymous: formData.isAnonymous,
-            recorderId: currentUser.id,
-            recorderName: currentUser.name,
-            type,
-            status
-        });
-        alert(isAuthority ? '사건이 기록되었습니다.' : '신고가 접수되었습니다.');
-        closeForm();
+        setIsSubmitting(true);
+        try {
+            await addIncident({
+                studentIds,
+                studentNames,
+                victims: formData.victims,
+                victimNames: formData.victims.map(getName),
+                perpetrators: formData.perpetrators,
+                perpetratorNames: formData.perpetrators.map(getName),
+                related: formData.related,
+                relatedNames: formData.related.map(getName),
+                date: formData.date,
+                place: formData.place.trim(),
+                content: formData.content.trim(),
+                category: formData.category,
+                isAnonymous: formData.isAnonymous,
+                recorderId: currentUser.id,
+                recorderName: currentUser.name,
+                type,
+                status
+            });
+            closeForm();
+            alert(isAuthority ? '사건이 기록되었습니다.' : '신고가 접수되었습니다.');
+        } catch (err) {
+            console.error('Failed to submit incident:', err);
+            alert('사건 접수 중 오류가 발생했습니다. 잠시 후 다시 시도해주세요.');
+        } finally {
+            setIsSubmitting(false);
+        }
     };
 
     const closeForm = () => {
         setIsFormOpen(false);
+        if (activeTab === 'submit') {
+            setActiveTab(isAuthority ? 'records' : 'myrecords');
+        }
         setFormData({
             victims: [],
             perpetrators: [],
@@ -793,8 +807,8 @@ const JudicialSystem = () => {
                             className={`flex-1 py-3 rounded-lg font-bold flex items-center justify-center gap-2 transition-all text-sm ${activeTab === 'laws' ? 'bg-amber-600 text-white shadow-md' : 'text-gray-500 hover:bg-gray-50'}`}>
                             <ScrollText className="w-4 h-4" /> 63법전
                         </button>
-                        <button onClick={() => { setActiveTab('submit'); setIsFormOpen(true); }}
-                            className={`flex-1 py-3 rounded-lg font-bold flex items-center justify-center gap-2 transition-all text-sm ${activeTab === 'submit' ? 'bg-indigo-600 text-white shadow-md' : 'text-gray-500 hover:bg-gray-50'}`}>
+                        <button onClick={() => setIsFormOpen(true)}
+                            className={`flex-1 py-3 rounded-lg font-bold flex items-center justify-center gap-2 transition-all text-sm ${isFormOpen ? 'bg-indigo-600 text-white shadow-md' : 'text-gray-500 hover:bg-gray-50'}`}>
                             <Send className="w-4 h-4" /> 사건 접수
                         </button>
                         <button onClick={() => setActiveTab('guide')}
@@ -1282,22 +1296,22 @@ const JudicialSystem = () => {
             )}
 
             {/* ======================== */}
-            {/* NEW INCIDENT FORM MODAL */}
+            {/* NEW INCIDENT FORM MODAL (Portal + Sticky Footer) */}
             {/* ======================== */}
-            {isFormOpen && (
-                <div className="fixed inset-0 bg-black/50 backdrop-blur-sm flex items-center justify-center p-4 z-50 animate-in fade-in duration-200">
-                    <div className="bg-white rounded-2xl shadow-2xl w-full max-w-lg max-h-[90vh] overflow-y-auto relative animate-in zoom-in-95 duration-200">
-                        <div className="sticky top-0 bg-white p-6 pb-4 border-b border-gray-100 z-10">
-                            <button onClick={closeForm} className="absolute top-4 right-4 p-2 text-gray-400 hover:text-gray-600 hover:bg-gray-100 rounded-lg transition-colors">
-                                <X className="w-5 h-5" />
-                            </button>
+            {isFormOpen && createPortal(
+                <div className="fixed inset-0 bg-black/50 backdrop-blur-sm flex items-center justify-center p-4 z-[60] animate-in fade-in duration-200">
+                    <div className="bg-white rounded-2xl shadow-2xl w-full max-w-lg max-h-[88vh] flex flex-col overflow-hidden relative animate-in zoom-in-95 duration-200">
+                        <div className="shrink-0 bg-white px-6 py-4 border-b border-gray-100 flex items-center justify-between">
                             <h2 className="text-xl font-black text-slate-800 flex items-center gap-2">
                                 {isAuthority ? <Gavel className="w-5 h-5 text-slate-600" /> : <Send className="w-5 h-5 text-indigo-500" />}
                                 {isAuthority ? '새로운 사건 기록' : '사건/갈등 신고 접수'}
                             </h2>
+                            <button type="button" onClick={closeForm} className="p-2 text-gray-400 hover:text-gray-600 hover:bg-gray-100 rounded-lg transition-colors">
+                                <X className="w-5 h-5" />
+                            </button>
                         </div>
 
-                        <form onSubmit={handleSubmit} className="p-6 space-y-5">
+                        <form id="judicial-incident-form" onSubmit={handleSubmit} className="flex-1 overflow-y-auto p-6 space-y-5">
                             {/* Role-Based Student Selection */}
                             {[
                                 { role: 'victims',      label: '피해자', color: 'red',    borderActive: 'border-red-400 bg-red-50',    btnActive: 'bg-red-500 text-white', desc: '피해를 입은 학생' },
@@ -1415,16 +1429,18 @@ const JudicialSystem = () => {
                                 </div>
                             )}
 
-                            {/* Buttons */}
-                            <div className="grid grid-cols-2 gap-3 pt-2">
-                                <button type="button" onClick={closeForm} className="py-3 rounded-xl font-bold border border-gray-200 text-gray-500 hover:bg-gray-50 transition-colors">취소</button>
-                                <button type="submit" className="py-3 rounded-xl font-bold text-white shadow-md bg-slate-800 hover:bg-slate-900 transition-all">
-                                    {isAuthority ? '기록하기' : '접수하기'}
-                                </button>
-                            </div>
                         </form>
+
+                        {/* Sticky Footer: 접수/기록 버튼 항상 표시 */}
+                        <div className="shrink-0 bg-white px-6 py-4 border-t border-gray-100 grid grid-cols-2 gap-3">
+                            <button type="button" onClick={closeForm} disabled={isSubmitting} className="py-3 rounded-xl font-bold border border-gray-200 text-gray-500 hover:bg-gray-50 transition-colors disabled:opacity-50">취소</button>
+                            <button type="submit" form="judicial-incident-form" disabled={isSubmitting} className="py-3 rounded-xl font-bold text-white shadow-md bg-slate-800 hover:bg-slate-900 transition-all disabled:opacity-50">
+                                {isSubmitting ? '접수 중...' : (isAuthority ? '기록하기' : '접수하기')}
+                            </button>
+                        </div>
                     </div>
-                </div>
+                </div>,
+                document.body
             )}
 
             {/* ======================== */}

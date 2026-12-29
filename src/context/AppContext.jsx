@@ -344,6 +344,66 @@ export const AppProvider = ({ children }) => {
     };
     runTaskCleanupMigrationV1();
 
+    // One-time Firestore migration: rename m1 department & seeded wiki/role entries to '중앙부'
+    // ministries/m1은 name 필드만 merge로 변경하여 leaders 임명 정보를 절대 덮어쓰지 않음
+    const runRenameCabinetMigrationV1 = async () => {
+        try {
+            const migRef = doc(db, 'settings', 'migrations');
+            const migSnap = await getDoc(migRef);
+            if (migSnap.exists() && migSnap.data()?.renameCabinetV1) return;
+
+            const OLD_NAME = '\uAD6D\uBB34\uD68C\uC758';
+            const NEW_NAME = '중앙부';
+            const replaceAll = (str) => (
+                typeof str === 'string'
+                    ? str.split(`주간 ${OLD_NAME}`).join(`주간 ${NEW_NAME} 회의`).split(OLD_NAME).join(NEW_NAME)
+                    : str
+            );
+
+            const [wikiSnap, presRoleSnap] = await Promise.all([
+                getDocs(collection(db, 'wiki')),
+                getDoc(doc(db, 'roles', 'r_president')),
+            ]);
+
+            const batch = writeBatch(db);
+
+            // 1) ministries/m1 이름만 merge로 변경 (leaders 보존)
+            batch.set(doc(db, 'ministries', 'm1'), { name: NEW_NAME }, { merge: true });
+
+            // 2) 기존 시드된 wiki 항목의 제목·본문·관련부서 명칭 교체
+            wikiSnap.docs.forEach(wikiDoc => {
+                const d = wikiDoc.data();
+                const updates = {};
+                if (typeof d.title === 'string' && d.title.includes(OLD_NAME)) updates.title = replaceAll(d.title);
+                if (typeof d.content === 'string' && d.content.includes(OLD_NAME)) updates.content = replaceAll(d.content);
+                if (typeof d.relatedDept === 'string' && d.relatedDept.includes(OLD_NAME)) updates.relatedDept = replaceAll(d.relatedDept);
+                if (Object.keys(updates).length > 0) {
+                    batch.update(wikiDoc.ref, updates);
+                }
+            });
+
+            // 3) 대통령 역할 duties에 남은 이전 명칭 교체
+            if (presRoleSnap.exists()) {
+                const duties = presRoleSnap.data()?.duties;
+                if (Array.isArray(duties) && duties.some(x => typeof x === 'string' && x.includes(OLD_NAME))) {
+                    batch.update(presRoleSnap.ref, { duties: duties.map(replaceAll) });
+                }
+            }
+
+            // 4) 1회 실행 완료 플래그 기록
+            batch.set(migRef, {
+                renameCabinetV1: true,
+                renameCabinetV1At: new Date().toISOString(),
+            }, { merge: true });
+
+            await batch.commit();
+            console.log('Cabinet rename migration (v1) applied once.');
+        } catch (err) {
+            console.error('Cabinet rename migration failed:', err);
+        }
+    };
+    runRenameCabinetMigrationV1();
+
     // Daily and Weekly task reset
     const checkAndResetTasks = async () => {
         const now = new Date();
@@ -617,7 +677,7 @@ export const AppProvider = ({ children }) => {
     await deleteDoc(doc(db, 'ministries', id));
   };
 
-  // 부서 직책 임명 (장관 / 국무회의 대통령·국회의장·대법원장)
+  // 부서 직책 임명 (장관 / 중앙부 대통령·국회의장·대법원장)
   // patch: { [positionKey]: userId | null }  → ministries/{id}.leaders 에 저장 (null이면 해임)
   // 학생의 현재 소속 부서(ministryId)는 절대 변경하지 않고 온라인 DB 상태를 그대로 유지합니다.
   const appointLeaders = async (ministryId, patch, positionRoleNames = null) => {

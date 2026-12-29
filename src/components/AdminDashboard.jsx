@@ -598,7 +598,7 @@ const AdminDashboard = () => {
                                     <Scale className="w-8 h-8 text-red-600 group-hover:text-white transition-colors" />
                                 </div>
                                 <div className="text-center">
-                                    <h3 className="font-bold text-lg text-gray-800">국무회의 관리</h3>
+                                    <h3 className="font-bold text-lg text-gray-800">국회 관리</h3>
                                     <p className="text-gray-400 text-sm mt-1">청원/설문 관리 권한</p>
                                 </div>
                             </button>
@@ -613,7 +613,7 @@ const AdminDashboard = () => {
                                  {activeTool === 'life_note' && <><BookOpen className="w-6 h-6 text-sky-600"/> 과제 / 수행평가 / 인생노트 점검</>}
                                  {activeTool === 'fine_records' && <><BookOpen className="w-6 h-6 text-yellow-600"/> 벌금 기록지</>}
                                  {activeTool === 'class_budget' && <><BookOpen className="w-6 h-6 text-emerald-600"/> 학급 예산 설정</>}
-                                 {activeTool === 'petition_board' && <><Scale className="w-6 h-6 text-red-600"/> 국무회의 관리 (청원 · 설문)</>}
+                                 {activeTool === 'petition_board' && <><Scale className="w-6 h-6 text-red-600"/> 국회 관리 (청원 · 회의 결정 · 설문)</>}
                                  {activeTool === 'board_game_manager' && <><Gamepad2 className="w-6 h-6 text-purple-600"/> 보드게임 대여 관리</>}
                                 </h3>
                                 <button 

@@ -106,8 +106,8 @@ const SECTIONS = [
         icon: '🎁', title: '점수 관리 (상점 세팅)', desc: '생활태도 점수로 살 수 있는 [상점 상품]을 올리거나 내립니다. 전체 학생의 점수 부여/차감 내역을 확인합니다.',
       },
       { 
-        icon: '⚖️', title: '국무회의 제어', desc: '청원 게시판을 모니터링하고 잘못된 청원을 지우거나 설문조사를 직접 만듭니다.',
-        actionBox: { label: '안건 관리', buttonName: '국무회의 관리', color: 'bg-red-50 text-red-700' }
+        icon: '⚖️', title: '국회 관리', desc: '청원 게시판을 모니터링하고 잘못된 청원을 지우거나 회의 결정·설문조사를 관리합니다.',
+        actionBox: { label: '안건 관리', buttonName: '국회 관리', color: 'bg-red-50 text-red-700' }
       },
       { 
         icon: '📓', title: '벌금 및 예산 관리', desc: '학생 과제 대시보드, 학급 벌금/예산 회계 장부를 열람하고 틀린 내용을 선생님 권한으로 정정합니다.' 

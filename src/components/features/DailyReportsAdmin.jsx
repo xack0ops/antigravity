@@ -352,10 +352,10 @@ const DailyReportsAdmin = () => {
                         </div>
                       </div>
 
-                      {/* 국무회의 참고 요약 */}
+                      {/* 중앙부 참고 요약 */}
                       {entry.daily?.cabinetSummary?.length > 0 && (
                         <div className="rounded-xl bg-gray-50 border border-gray-200 p-3.5 space-y-2">
-                          <h4 className="text-xs font-black text-gray-600">🏛️ 국무회의 자동 요약 (참고)</h4>
+                          <h4 className="text-xs font-black text-gray-600">🏛️ 중앙부 자동 요약 (참고)</h4>
                           <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 text-xs">
                             {entry.daily.cabinetSummary.map((sec, idx) => (
                               <div key={idx} className="bg-white rounded-lg p-2.5 border border-gray-100">

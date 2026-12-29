@@ -1,4 +1,4 @@
-// 부서 내부 직책(장관 / 국무회의 3부 요인) 관련 설정과 도우미 함수
+// 부서 내부 직책(장관 / 중앙부 3부 요인) 관련 설정과 도우미 함수
 // 직책 정보는 각 부서(ministries) 문서의 `leaders` 필드에 { [직책키]: userId } 형태로 저장됩니다.
 
 export const CABINET_POSITIONS = [
@@ -11,14 +11,14 @@ export const MINISTER_POSITIONS = [
     { key: 'minister', label: '장관', icon: '👑' },
 ];
 
-// 국무회의(최초 1회만 적용되는 기본 임명). 이미 한 명이라도 임명되어 있으면 적용하지 않습니다.
+// 중앙부(최초 1회만 적용되는 기본 임명). 이미 한 명이라도 임명되어 있으면 적용하지 않습니다.
 export const DEFAULT_CABINET_LEADERS = {
     president: '허연우',
     speaker: '박수아',
     justice: '윤서은',
 };
 
-export const isCabinet = (ministry) => !!ministry && (ministry.id === 'm1' || ministry.name?.includes('국무회의'));
+export const isCabinet = (ministry) => !!ministry && (ministry.id === 'm1' || ministry.name?.includes('중앙부'));
 
 export const getPositions = (ministry) => (isCabinet(ministry) ? CABINET_POSITIONS : MINISTER_POSITIONS);
 
@@ -41,7 +41,7 @@ export const getUserTitles = (userId, ministries, users) => {
     return titles;
 };
 
-// 특정 부서의 장관 여부 판정 (국무회의 제외, 해당 부서 소속이면서 leaders.minister === user.id)
+// 특정 부서의 장관 여부 판정 (중앙부 제외, 해당 부서 소속이면서 leaders.minister === user.id)
 export const isMinisterOf = (user, ministryId, ministries, users) => {
     if (!user || !ministryId) return false;
     const ministry = ministries.find(m => m.id === ministryId);
@@ -55,7 +55,7 @@ export const getMinisterMinistry = (user, ministries, users) => {
     return ministries.find(m => !isCabinet(m) && getLeaderId(m, 'minister', users) === user.id) || null;
 };
 
-// 현재 사용자가 대통령인지 판정 (국무회의 소속이면서 leaders.president === user.id)
+// 현재 사용자가 대통령인지 판정 (중앙부 소속이면서 leaders.president === user.id)
 export const isPresident = (user, ministries, users) => {
     if (!user) return false;
     const cabinet = ministries.find(isCabinet);
@@ -63,7 +63,7 @@ export const isPresident = (user, ministries, users) => {
     return getLeaderId(cabinet, 'president', users) === user.id;
 };
 
-// 현재 사용자가 국회의장인지 판정 (국무회의 leaders.speaker === user.id 또는 r_speaker 역할 보유)
+// 현재 사용자가 국회의장인지 판정 (중앙부 leaders.speaker === user.id 또는 r_speaker 역할 보유)
 export const isSpeaker = (user, ministries, users) => {
     if (!user) return false;
     const cabinet = ministries.find(isCabinet);
@@ -71,7 +71,7 @@ export const isSpeaker = (user, ministries, users) => {
     return Boolean(user.roleIds?.includes('r_speaker'));
 };
 
-// 장관 보고 대상 5개 부서 (국무회의 제외)
+// 장관 보고 대상 5개 부서 (중앙부 제외)
 export const getReportableMinistries = (ministries) => ministries.filter(m => !isCabinet(m));
 
 // 특정 업무가 해당 사용자에게 배정되었는지 판정

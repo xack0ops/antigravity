@@ -149,7 +149,7 @@ const PublicHome = () => {
         badge: '🗳️ 투표',
         badgeColor: 'bg-violet-100 text-violet-700',
         title: `참여할 학급 투표 ${unvotedSurveyCount}건`,
-        desc: '국무회의 설문조사에서 의견을 남겨주세요.',
+        desc: '국회 설문조사에서 의견을 남겨주세요.',
         cta: '투표하기',
         onClick: () => { setSubTab('survey'); setActiveTab('petition'); },
       });
@@ -234,7 +234,7 @@ const PublicHome = () => {
     { id: 'myjob',   label: '나의 업무',    icon: <Briefcase className="w-6 h-6"/> },
     { id: 'market',  label: '반짝마켓',     icon: <ShoppingBag className="w-6 h-6"/> },
     { id: 'wiki',    label: '물어보살',     icon: <Search   className="w-6 h-6"/> },
-    { id: 'petition',label: '국무회의',     icon: <ScrollText className="w-6 h-6"/> },
+    { id: 'petition',label: '국회',         icon: <ScrollText className="w-6 h-6"/> },
     { id: 'judicial',label: '재판소',       icon: <Gavel    className="w-6 h-6"/> },
   ];
 
@@ -466,14 +466,8 @@ const PublicHome = () => {
                   </button>
                 </div>
                 <div className="flex-1 flex flex-col p-6 space-y-4 overflow-y-auto">
-                  {/* Calculate Pending Items */}
+                  {/* 알림장: 선생님 메시지 + 새 청원 (과제·투표는 상단 '오늘 먼저 할 일'에 표시) */}
                   {(() => {
-                    const unsubmittedAssignments = activeAssignments.filter(assignment => 
-                      !assignment.submittedUsers?.includes(currentUser?.id)
-                    );
-                    const unvotedSurveys = activeSurveys.filter(survey =>
-                      !survey.votedUsers?.includes(currentUser?.id)
-                    );
                     const newPetitions = activePetitions.filter(petition => {
                       if (petition.agreedUsers?.includes(currentUser?.id)) return false;
                       if (petition.agreeCount >= targetAgreeCount) return false;
@@ -486,7 +480,7 @@ const PublicHome = () => {
                       n.recipientIds?.includes(currentUser?.id) && !n.readBy?.includes(currentUser?.id)
                     );
                     
-                    const hasNotifications = unsubmittedAssignments.length > 0 || unvotedSurveys.length > 0 || newPetitions.length > 0 || unreadNotices.length > 0;
+                    const hasNotifications = newPetitions.length > 0 || unreadNotices.length > 0;
 
                     if (!hasNotifications) {
                       return (
@@ -498,9 +492,9 @@ const PublicHome = () => {
                               className="w-10 h-10"
                             />
                           </div>
-                          <h3 className="text-lg font-bold text-gray-800">등록된 알림이 없어요</h3>
+                          <h3 className="text-lg font-bold text-gray-800">새 알림이 없어요</h3>
                           <p className="text-gray-500 mt-2 text-sm leading-relaxed">
-                            해야 할 과제나 참여할 설문조사가 없습니다.<br />오늘도 행복한 하루 보내세요!
+                            새로운 선생님 메시지나 청원이 없습니다.<br />오른쪽 위 [일정 확인]에서 학급 일정을 볼 수 있어요!
                           </p>
                         </div>
                       );
@@ -508,47 +502,6 @@ const PublicHome = () => {
 
                     return (
                       <div className="space-y-3">
-                        {unsubmittedAssignments.map(assignment => (
-                          <div 
-                            key={assignment.id} 
-                            onClick={() => setActiveTab('myjob')}
-                            className="bg-blue-50 border border-blue-100 p-4 rounded-2xl flex items-start gap-3 cursor-pointer hover:bg-blue-100 transition-colors"
-                          >
-                            <div className="bg-blue-200 text-blue-700 p-2 rounded-xl shrink-0">
-                              <ClipboardList className="w-5 h-5" />
-                            </div>
-                            <div className="flex-1">
-                              <div className="flex items-center gap-2 mb-1">
-                                <span className="text-xs font-bold text-blue-600 bg-blue-100/50 px-2 py-0.5 rounded-full">과제/수행평가</span>
-                                <h4 className="font-bold text-gray-800 text-sm">{assignment.title}</h4>
-                              </div>
-                              <p className="text-xs text-gray-500">클릭하여 [나의 업무] 탭으로 이동 후 제출 확인</p>
-                            </div>
-                          </div>
-                        ))}
-                        
-                        {unvotedSurveys.map(survey => (
-                          <div 
-                            key={survey.id} 
-                            onClick={() => {
-                              setActiveTab('petition');
-                              setSubTab('survey');
-                            }}
-                            className="bg-indigo-50 border border-indigo-100 p-4 rounded-2xl flex items-start gap-3 cursor-pointer hover:bg-indigo-100 transition-colors"
-                          >
-                            <div className="bg-indigo-200 text-indigo-700 p-2 rounded-xl shrink-0">
-                                <AlertCircle className="w-5 h-5" />
-                            </div>
-                            <div className="flex-1">
-                              <div className="flex items-center gap-2 mb-1">
-                                <span className="text-xs font-bold text-indigo-600 bg-indigo-100/50 px-2 py-0.5 rounded-full">설문조사 ({survey.ministryName})</span>
-                                <h4 className="font-bold text-gray-800 text-sm">{survey.title}</h4>
-                              </div>
-                              <p className="text-xs text-gray-500">클릭하여 [국무회의] 탭으로 이동 후 투표 참여</p>
-                            </div>
-                          </div>
-                        ))}
-
                         {newPetitions.map(petition => (
                           <div
                             key={petition.id}
@@ -563,7 +516,7 @@ const PublicHome = () => {
                                 <span className="text-xs font-bold text-red-600 bg-red-100/50 px-2 py-0.5 rounded-full">새 청원</span>
                                 <h4 className="font-bold text-gray-800 text-sm">{petition.title}</h4>
                               </div>
-                              <p className="text-xs text-gray-500">새로운 청원이 올라왔어요! 클릭하여 [국무회의] 탭에서 확인하세요</p>
+                              <p className="text-xs text-gray-500">새로운 청원이 올라왔어요! 클릭하여 [국회] 탭에서 확인하세요</p>
                             </div>
                           </div>
                         ))}

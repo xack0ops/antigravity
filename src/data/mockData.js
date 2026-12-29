@@ -1,7 +1,7 @@
 export const INITIAL_DATA = {
   // Ministries (Departments) for grouping
   ministries: [
-    { id: 'm1', name: '국무회의', color: 'bg-indigo-100 text-indigo-800 border-indigo-200' },
+    { id: 'm1', name: '중앙부', color: 'bg-indigo-100 text-indigo-800 border-indigo-200' },
     { id: 'm2', name: '행정안전부', color: 'bg-blue-100 text-blue-800 border-blue-200' },
     { id: 'm3', name: '기획재정부', color: 'bg-yellow-100 text-yellow-800 border-yellow-200' },
     { id: 'm4', name: '교육부', color: 'bg-green-100 text-green-800 border-green-200' },
@@ -9,14 +9,14 @@ export const INITIAL_DATA = {
     { id: 'm6', name: '환경보건부', color: 'bg-teal-100 text-teal-800 border-teal-200' },
   ],
   roles: [
-    // 1. 국무회의
+    // 1. 중앙부
     {
       id: 'r_president', ministryId: 'm1', name: '대통령',
       description: '학급을 대표하고 각 부서 장관의 일일 보고를 수합해 선생님께 전달합니다.',
       duties: [
         '각 부서 장관의 일일 보고 확인 및 수합',
         '매일 학급 분위기·잘된 일·전달 사항을 정리해 선생님께 일일 보고서 제출',
-        '부서 간 업무 조율 및 국무회의(청원·법안·재판) 현황 파악'
+        '부서 간 업무 조율 및 중앙부(청원·법안·재판) 현황 파악'
       ]
     },
     {
@@ -162,7 +162,7 @@ export const INITIAL_DATA = {
 
   // Initial Tasks reflecting the duties
   tasks: [
-    // 🏛️ 국무회의 (국회의장/대법원장 — 대통령은 일일 보고 체계로 전환)
+    // 🏛️ 중앙부 (국회의장/대법원장 — 대통령은 일일 보고 체계로 전환)
     { id: 't_speak_1', roleId: 'r_speaker', text: '청원 확인 및 신규 법안 최종 기록', type: 'self', frequency: { type: 'daily' }, action: 'open_petition' },
     { id: 't_speak_2', roleId: 'r_speaker', text: '매주 금요일 정기 학급 회의 진행', type: 'self', frequency: { type: 'specific_days', days: [5] } },
     

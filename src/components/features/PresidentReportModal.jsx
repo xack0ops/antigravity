@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { X, CheckCircle2, Circle, AlertTriangle, Send, Sparkles, Loader2 } from 'lucide-react';
+import { X, AlertTriangle, Send, Sparkles, Loader2 } from 'lucide-react';
 import { collection, getDocs } from 'firebase/firestore';
 import { db } from '../../firebase';
 import { useAppContext } from '../../context/AppContext';
@@ -53,8 +53,7 @@ const PresidentReportModal = ({ onClose }) => {
   const [petitions, setPetitions] = useState([]);
   const [loadingCabinet, setLoadingCabinet] = useState(false);
 
-  // 대통령 확인 체크 & 3가지 질문
-  const [checkedMinistries, setCheckedMinistries] = useState(existingDaily?.checkedMinistries || []);
+  // 대통령 3가지 질문 (열람 → 3문항 답변 → 제출)
   const [moodScore, setMoodScore] = useState(existingDaily?.moodScore || 4);
   const [bestThing, setBestThing] = useState(existingDaily?.bestThing || '');
   const [hasTeacherNotice, setHasTeacherNotice] = useState(Boolean(existingDaily?.hasTeacherNotice));
@@ -63,7 +62,6 @@ const PresidentReportModal = ({ onClose }) => {
 
   useEffect(() => {
     if (existingDaily) {
-      setCheckedMinistries(existingDaily.checkedMinistries || []);
       setMoodScore(existingDaily.moodScore || 4);
       setBestThing(existingDaily.bestThing || '');
       setHasTeacherNotice(Boolean(existingDaily.hasTeacherNotice));
@@ -71,7 +69,7 @@ const PresidentReportModal = ({ onClose }) => {
     }
   }, [existingDaily?.id]);
 
-  // 국무회의 참고 카드용 청원 1회 로드
+  // 중앙부 참고 카드용 청원 1회 로드
   useEffect(() => {
     let cancelled = false;
     const loadPetitions = async () => {
@@ -96,12 +94,6 @@ const PresidentReportModal = ({ onClose }) => {
 
   const reportedCount = reportableMinistries.filter(m => Boolean(todayMinisterReports[m.id])).length;
 
-  const toggleChecked = (ministryId) => {
-    setCheckedMinistries(prev =>
-      prev.includes(ministryId) ? prev.filter(id => id !== ministryId) : [...prev, ministryId]
-    );
-  };
-
   const handleSubmit = async (e) => {
     e.preventDefault();
     if (!bestThing.trim()) {
@@ -119,7 +111,6 @@ const PresidentReportModal = ({ onClose }) => {
         date: reportDate,
         presidentId: currentUser.id,
         presidentName: currentUser.name,
-        checkedMinistries,
         ministerReportSnapshots: todayMinisterReports,
         cabinetSummary,
         moodScore,
@@ -183,7 +174,6 @@ const PresidentReportModal = ({ onClose }) => {
             <div className="space-y-2.5">
               {reportableMinistries.map(ministry => {
                 const report = todayMinisterReports[ministry.id];
-                const isChecked = checkedMinistries.includes(ministry.id);
                 return (
                   <div
                     key={ministry.id}
@@ -218,19 +208,6 @@ const PresidentReportModal = ({ onClose }) => {
                           </span>
                         )}
                       </div>
-
-                      <button
-                        type="button"
-                        onClick={() => toggleChecked(ministry.id)}
-                        className={`flex items-center gap-1 text-xs font-bold px-2.5 py-1 rounded-lg border transition-colors shrink-0 ${
-                          isChecked
-                            ? 'bg-indigo-600 text-white border-indigo-600'
-                            : 'bg-white text-gray-500 border-gray-200 hover:border-indigo-300'
-                        }`}
-                      >
-                        {isChecked ? <CheckCircle2 className="w-3.5 h-3.5" /> : <Circle className="w-3.5 h-3.5" />}
-                        확인
-                      </button>
                     </div>
 
                     {report ? (
@@ -264,11 +241,11 @@ const PresidentReportModal = ({ onClose }) => {
             </div>
           </div>
 
-          {/* Section 2: 국무회의 자동 요약 (참고 카드) */}
+          {/* Section 2: 중앙부 자동 요약 (참고 카드) */}
           <div className="rounded-2xl border border-indigo-100 bg-indigo-50/50 p-4 space-y-2.5">
             <div className="flex items-center justify-between">
               <h3 className="text-sm font-black text-indigo-900 flex items-center gap-1.5">
-                🏛️ 국무회의 자동 요약 <span className="text-[11px] font-bold text-indigo-500 bg-white px-2 py-0.5 rounded-full">참고</span>
+                🏛️ 중앙부 자동 요약 <span className="text-[11px] font-bold text-indigo-500 bg-white px-2 py-0.5 rounded-full">참고</span>
               </h3>
               {loadingCabinet && <Loader2 className="w-4 h-4 text-indigo-500 animate-spin" />}
             </div>

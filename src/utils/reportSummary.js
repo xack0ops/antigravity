@@ -172,7 +172,7 @@ export const buildMinistryAutoSummary = (ministryId, date, contextData, extraDat
 };
 
 /**
- * 국무회의(m1) 자동 요약 참고 항목 생성 (대통령 화면용, 미보고 집계 제외)
+ * 중앙부(m1) 자동 요약 참고 항목 생성 (대통령 화면용, 미보고 집계 제외)
  */
 export const buildCabinetAutoSummary = (date, contextData, extraData = {}) => {
   const { laws = [], incidents = [] } = contextData || {};
